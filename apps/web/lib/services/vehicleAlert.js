@@ -72,11 +72,24 @@ export async function syncDocExpiry({ scope, days = 365 }) {
       }
     }
   }
+  if (created) await pruneAlerts(scope.transportId); // keep the list to the newest ALERTS_KEEP
   return { scanned: ids.length, parsed, created };
+}
+
+// Keep only the newest N alerts per transport; delete the rest so the list never grows unbounded.
+export const ALERTS_KEEP = 50;
+export async function pruneAlerts(transportId, keep = ALERTS_KEEP) {
+  await dbConnect();
+  const stale = await VehicleAlert.find({ transportId })
+    .sort({ receivedAt: -1, createdAt: -1 }).skip(keep).select("_id");
+  if (stale.length) await VehicleAlert.deleteMany({ _id: { $in: stale.map((d) => d._id) } });
+  return stale.length;
 }
 
 export async function alertList({ scope }) {
   await dbConnect();
-  const rows = await VehicleAlert.find({ transportId: scope.transportId }).sort({ expiryDate: 1 }).limit(1000);
+  // Newest first (by email time, then when we recorded it), capped at the newest ALERTS_KEEP.
+  const rows = await VehicleAlert.find({ transportId: scope.transportId })
+    .sort({ receivedAt: -1, createdAt: -1 }).limit(ALERTS_KEEP);
   return { rows: rows.map(toVehicleAlert), total: rows.length };
 }

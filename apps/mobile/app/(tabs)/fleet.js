@@ -5,7 +5,7 @@ import * as ImagePicker from "expo-image-picker";
 import * as WebBrowser from "expo-web-browser";
 import { getUser, setToken, setUser, getServerUrl, getToken } from "../../lib/config";
 import {
-  login, ownerRegister, getTransports, createTransport, updateTransport, wipeTransport, syncRun, getMembers, createMember, updateMember, getTrucks, createTruck, updateTruck, syncTruckVahan,
+  login, ownerRegister, getTransports, createTransport, updateTransport, wipeTransport, syncRun, recomputeSettlements, getMembers, createMember, updateMember, getTrucks, createTruck, updateTruck, syncTruckVahan,
   getLoads, getShortages, syncDeliveries, getSpend, getMyLoads, getMyPayslips,
   uploadInvoice, uploadShortage, confirmInvoice, confirmShortage, setMealAllowance,
   getMaintenance, createMaintenance, getSalaries, generateSalary, paySalary, discardSalary,
@@ -843,6 +843,7 @@ function OwnerFleet({ user, onLogout }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [vahanBusy, setVahanBusy] = useState(null); // truck id being synced from VAHAN
   const [gmailOk, setGmailOk] = useState(null); // null = unknown (don't nag until we know)
+  const [recomputeBusy, setRecomputeBusy] = useState(false);
 
   useEffect(() => {
     if (user.role === "owner") getTransports().then((t) => { setTransports(t); if (!tid && t[0]) setTid(t[0].id); }).catch(() => {});
@@ -975,6 +976,17 @@ function OwnerFleet({ user, onLogout }) {
     try { await syncTruckVahan(truck.id); await refresh(); }
     catch (e) { Alert.alert("VAHAN sync failed", String(e.message || e)); await refresh(); }
     finally { setVahanBusy(null); }
+  }
+  function recomputeSettle() {
+    Alert.alert("Recompute settlements?", "Re-applies every saved bank payment advice to the current deliveries. Use this after re-importing corrected freight statements. No PDFs are re-uploaded.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Recompute", onPress: async () => {
+        setRecomputeBusy(true);
+        try { const r = await recomputeSettlements(tid); await refresh(); Alert.alert("Done", `Recomputed ${r.applied} advice(s). Received now ${rupee(r.totalReceived || 0)}.`); }
+        catch (e) { Alert.alert("Recompute failed", String(e.message || e)); }
+        finally { setRecomputeBusy(false); }
+      } },
+    ]);
   }
   async function undoUpload(u) {
     if (u.reverted) return;
@@ -1198,6 +1210,13 @@ function OwnerFleet({ user, onLogout }) {
               <View style={{ marginTop: S.md }}>
                 <Text style={[s.rowMeta, { marginBottom: 10 }]}>Deliveries are grouped by Shipment No. When a shipment drops at several pumps, diesel is given for the farthest pump only (longest RTKM ÷ tanker avg).</Text>
                 <SyncBar transportId={tid} page="ledger" onDone={refresh} label="Sync from Gmail" />
+                {user.role === "owner" && (
+                  <TouchableOpacity onPress={recomputeSettle} disabled={recomputeBusy} activeOpacity={0.85}
+                    style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "rgba(15,23,42,0.05)", borderRadius: 10, paddingVertical: 10, marginBottom: 10, opacity: recomputeBusy ? 0.6 : 1 }}>
+                    {recomputeBusy ? <ActivityIndicator size="small" color={C.sub} /> : <MaterialCommunityIcons name="calculator-variant" size={17} color={C.sub} />}
+                    <Text style={{ color: C.sub, fontWeight: "700", fontSize: 13.5 }}>{recomputeBusy ? "Recomputing…" : "Recompute settlements"}</Text>
+                  </TouchableOpacity>
+                )}
                 <ReconCard summary={ledger.summary} />
                 <View style={[s.tiles]}>
                   <Tile label="Freight charged" value={rupee(ledger.summary?.totalFreight)} icon="cash-multiple" tone="indigo" />

@@ -267,10 +267,15 @@ export async function reconcilePayment({ scope, parsed }) {
   for (const line of parsed.lines) {
     const targets = matchTargets(line);
     if (!targets || !targets.length) { unmatched.push(line.invoiceNumber || line.ref); continue; }
-    // distribute across targets weighted by their freight amount (handles multi-invoice shipments)
-    const totalW = targets.reduce((s, l) => s + (l.freightAmount || 0), 0) || targets.length;
+    // Distribute across targets weighted STRICTLY by freight (multi-invoice shipments). A load with
+    // ₹0 freight must get 0 — the old `|| 1` fallback gave it a 1/total sliver, which is exactly how
+    // a zero-freight drop wrongly showed a ₹2–₹3 "received". Only split evenly if the whole shipment
+    // has no freight at all.
+    const freightSum = targets.reduce((s, l) => s + (l.freightAmount || 0), 0);
     targets.forEach((l) => {
-      const share = targets.length === 1 ? 1 : ((l.freightAmount || 0) || 1) / totalW;
+      const share = targets.length === 1 ? 1
+        : freightSum > 0 ? (l.freightAmount || 0) / freightSum
+        : 1 / targets.length;
       const a = ensure(l);
       if (line.gross >= 0) { a.gross += line.gross * share; a.tds += line.tds * share; }
       else { a.ded += Math.abs(line.gross) * share; }
@@ -310,6 +315,29 @@ export async function reconcilePayment({ scope, parsed }) {
     settlementId: settlement._id,
     affectedLoadIds: [...acc.values()].map((a) => a.load._id),
   };
+}
+
+// Re-run every stored bank advice against the current loads, so corrected freight (or a fixed split)
+// heals already-settled rows WITHOUT re-uploading the payment PDFs. The advice line items are saved
+// on each Settlement, so we just replay them. Idempotent — reconcilePayment upserts by paymentDocNo.
+// (Run AFTER re-importing the freight statements, so freight is correct first.)
+export async function recomputeSettlements(scope) {
+  await dbConnect();
+  const settlements = await Settlement.find({ transportId: scope.transportId });
+  let applied = 0, skipped = 0, totalReceived = 0;
+  for (const st of settlements) {
+    // Only advices with a payment-doc number replay safely (reconcile upserts by it → no duplicate).
+    if (!st.paymentDocNo || !Array.isArray(st.lines) || !st.lines.length) { skipped++; continue; }
+    const parsed = {
+      lines: st.lines, company: st.company, paymentDocNo: st.paymentDocNo,
+      utr: st.utr, valueDate: st.valueDate, total: st.total,
+    };
+    try {
+      const r = await reconcilePayment({ scope, parsed });
+      applied++; totalReceived += r.totalReceived || 0;
+    } catch { skipped++; }
+  }
+  return { settlements: settlements.length, applied, skipped, totalReceived: Math.round(totalReceived * 100) / 100 };
 }
 
 // Read-only: how many payment lines would (not) match an existing delivery — used to warn
