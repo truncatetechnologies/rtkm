@@ -28,40 +28,63 @@ const rupee = (n) => "₹" + Math.round(n || 0).toLocaleString("en-IN");
 // Deliberately just three obvious choices, shown on every data screen.
 const SYNC_PERIODS = [["today", "Today"], ["week", "This week"], ["month", "This month"]];
 
+// A single compact button on the right so it costs almost no screen space; tapping it opens a
+// sheet that asks how far back to look, then syncs.
 function SyncBar({ transportId, page, onDone, label = "Sync" }) {
+  const [open, setOpen] = useState(false);
   const [period, setPeriod] = useState("week");
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
+  const [result, setResult] = useState(null); // { ok, text }
+
   async function run() {
-    if (!transportId) return;
-    setBusy(true); setMsg("");
+    setBusy(true); setResult(null);
     try {
       const r = await syncRun(transportId, page, period);
-      setMsg(r?.message || "Synced.");
+      setResult({ ok: true, text: r?.message || "Synced." });
       await onDone?.();
-    } catch (e) { setMsg(`Sync failed: ${String(e.message || e)}`); }
+    } catch (e) { setResult({ ok: false, text: String(e.message || e) }); }
     finally { setBusy(false); }
   }
+  function close() { setOpen(false); setResult(null); }
+  if (!transportId) return null;
+
   return (
-    <View style={[{ backgroundColor: C.card, borderRadius: R.lg, borderWidth: 1, borderColor: "rgba(15,23,42,0.06)", padding: 12, marginBottom: 10 }, shadow]}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8 }}>
-        {SYNC_PERIODS.map(([k, lbl]) => {
-          const active = period === k;
-          return (
-            <TouchableOpacity key={k} onPress={() => setPeriod(k)} activeOpacity={0.8}
-              style={{ flex: 1, alignItems: "center", paddingVertical: 7, borderRadius: 9, backgroundColor: active ? "#4F46E5" : "rgba(79,70,229,0.08)" }}>
-              <Text style={{ fontSize: 12.5, fontWeight: "700", color: active ? "#fff" : C.sub }}>{lbl}</Text>
-            </TouchableOpacity>
-          );
-        })}
+    <>
+      <View style={{ flexDirection: "row", justifyContent: "flex-end", marginBottom: 10 }}>
+        <TouchableOpacity onPress={() => setOpen(true)} activeOpacity={0.85}
+          style={{ flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(79,70,229,0.10)", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 }}>
+          <MaterialCommunityIcons name="cloud-sync" size={17} color="#4F46E5" />
+          <Text style={{ color: "#4F46E5", fontWeight: "700", fontSize: 13.5 }}>{label}</Text>
+        </TouchableOpacity>
       </View>
-      <TouchableOpacity onPress={run} disabled={busy} activeOpacity={0.85}
-        style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "rgba(79,70,229,0.10)", borderRadius: 10, paddingVertical: 10, opacity: busy ? 0.6 : 1 }}>
-        {busy ? <ActivityIndicator size="small" color="#4F46E5" /> : <MaterialCommunityIcons name="cloud-sync" size={18} color="#4F46E5" />}
-        <Text style={{ color: "#4F46E5", fontWeight: "700", fontSize: 14 }}>{busy ? "Syncing…" : label}</Text>
-      </TouchableOpacity>
-      {msg ? <Text style={{ marginTop: 8, fontSize: 12.5, color: C.sub }}>{msg}</Text> : null}
-    </View>
+
+      {open && (
+        <Sheet title="Sync from Gmail" onClose={close}>
+          <Text style={{ fontSize: 13.5, color: C.sub, marginBottom: 12 }}>
+            Missing something? Pull it straight from your inbox. Choose how far back to look.
+          </Text>
+          <View style={{ flexDirection: "row", gap: 8, marginBottom: 12 }}>
+            {SYNC_PERIODS.map(([k, lbl]) => {
+              const active = period === k;
+              return (
+                <TouchableOpacity key={k} onPress={() => setPeriod(k)} disabled={busy} activeOpacity={0.8}
+                  style={{ flex: 1, alignItems: "center", paddingVertical: 11, borderRadius: 10, backgroundColor: active ? "#4F46E5" : "rgba(79,70,229,0.08)" }}>
+                  <Text style={{ fontSize: 13, fontWeight: "700", color: active ? "#fff" : C.sub }}>{lbl}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+          {result ? (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 10, padding: 12, marginBottom: 12, backgroundColor: result.ok ? "rgba(16,185,129,0.10)" : "rgba(244,63,94,0.10)" }}>
+              <MaterialCommunityIcons name={result.ok ? "check-circle" : "alert-circle"} size={17} color={result.ok ? "#059669" : "#e11d48"} />
+              <Text style={{ flex: 1, fontSize: 13, color: result.ok ? C.ink : "#e11d48" }}>{result.text}</Text>
+            </View>
+          ) : null}
+          <AppButton title={busy ? "Syncing…" : result ? "Sync again" : "Sync now"} icon="cloud-sync" onPress={run} loading={busy} />
+          <CancelBtn onClose={close} />
+        </Sheet>
+      )}
+    </>
   );
 }
 
@@ -826,23 +849,32 @@ function OwnerFleet({ user, onLogout }) {
   }, []);
   const refresh = useCallback(async () => {
     if (!tid) return;
+    const { from, to } = presetParams(range);
+    // Everything fires in PARALLEL and each sets its own state as it lands — a sequential
+    // await-chain here made the home take ~10× longer (14 requests back-to-back). Secondary data
+    // (other tabs + widgets) streams in behind; the home never blocks on it.
+    getShortages(tid).then(setShortages).catch(() => {});
+    getMaintenance(tid).then(setMaintenance).catch(() => {});
+    getMembers(tid, "manager").then(setManagers).catch(() => {});
+    getSalaries(tid).then(setSalaries).catch(() => {});
+    getDriverShortage(tid).then(setDriverShortage).catch(() => {});
+    getUploads(tid).then(setUploads).catch(() => {});
+    getMeterReadings(tid).then(setMeterReadings).catch(() => {});
+    getExtraOil(tid).then(setExtraOil).catch(() => {});
+    getExtraOilReport(tid).then(setExtraReport).catch(() => {});
+    getLoads(tid).then(setLoads).catch(() => {});
+    getCompanies(tid).then((c) => { setCompanies(c || []); if (company !== "all" && !(c || []).includes(company)) setCompany("all"); }).catch(() => {});
+    getNotifications(tid).then(setNotifs).catch(() => {});
+    getProfitability(tid).then(setProfit).catch(() => {});
+    getFastagReport(tid, fastagPeriod).then(setFastag).catch(() => {});
+    getGateIns(tid).then(setGateIn).catch(() => {});
+    getVehicleAlerts(tid).then(setAlerts).catch(() => {});
+    // Core home data — the spinner clears as soon as these four resolve (in parallel).
     try {
-      const { from, to } = presetParams(range);
-      setSpend(await getSpend(tid, from, to, company)); setLoads(await getLoads(tid)); setShortages(await getShortages(tid));
-      setDrivers(await getMembers(tid, "driver")); setTrucks(await getTrucks(tid));
-      setMaintenance(await getMaintenance(tid)); setManagers(await getMembers(tid, "manager"));
-      setSalaries(await getSalaries(tid)); setLedger(await getLedger(tid, company, from, to));
-      setDriverShortage(await getDriverShortage(tid));
-      setUploads(await getUploads(tid));
-      setMeterReadings(await getMeterReadings(tid));
-      setExtraOil(await getExtraOil(tid));
-      setExtraReport(await getExtraOilReport(tid));
-      getCompanies(tid).then((c) => { setCompanies(c || []); if (company !== "all" && !(c || []).includes(company)) setCompany("all"); }).catch(() => {});
-      getNotifications(tid).then(setNotifs).catch(() => {});
-      getProfitability(tid).then(setProfit).catch(() => {});
-      getFastagReport(tid, fastagPeriod).then(setFastag).catch(() => {});
-      getGateIns(tid).then(setGateIn).catch(() => {});
-      getVehicleAlerts(tid).then(setAlerts).catch(() => {});
+      const [spendR, trucksR, driversR, ledgerR] = await Promise.all([
+        getSpend(tid, from, to, company), getTrucks(tid), getMembers(tid, "driver"), getLedger(tid, company, from, to),
+      ]);
+      setSpend(spendR); setTrucks(trucksR); setDrivers(driversR); setLedger(ledgerR);
     } catch {} finally { setFirstLoad(false); }
   }, [tid, range, company]);
   async function syncGate() {
@@ -923,7 +955,7 @@ function OwnerFleet({ user, onLogout }) {
     catch (e) { Alert.alert("Error", String(e.message || e)); }
   }
   async function removeExtraOil(e) {
-    Alert.alert("Delete entry?", `Remove ${e.litres}L extra oil for ${e.driverName || "driver"}?`, [
+    Alert.alert("Delete entry?", `Remove ${e.litres > 0 ? `${e.litres}L` : rupee(e.cost)} extra oil for ${e.driverName || "driver"}?`, [
       { text: "Cancel", style: "cancel" },
       { text: "Delete", style: "destructive", onPress: async () => { try { await deleteExtraOil(e.id); refresh(); } catch (err) { Alert.alert("Error", String(err.message || err)); } } },
     ]);
@@ -1226,7 +1258,7 @@ function OwnerFleet({ user, onLogout }) {
                       {g.extraEntries.map((e) => (
                         <TouchableOpacity key={e.id} onPress={() => removeExtraOil(e)} activeOpacity={0.7} style={s.extraRow}>
                           <MaterialCommunityIcons name="fuel" size={14} color="#e11d48" />
-                          <Text style={s.extraText}>+{e.litres}L extra · {reasonLabel(e.reason)}{e.notes ? ` · ${e.notes}` : ""}</Text>
+                          <Text style={s.extraText}>{e.litres > 0 ? `+${e.litres}L` : `+${rupee(e.cost)}`} extra · {reasonLabel(e.reason)}{e.notes ? ` · ${e.notes}` : ""}</Text>
                           <View style={{ flex: 1 }} />
                           <MaterialCommunityIcons name="trash-can-outline" size={15} color="#e11d48" />
                         </TouchableOpacity>
@@ -1461,7 +1493,7 @@ function OwnerFleet({ user, onLogout }) {
       {modal === "driver" && <AddDriverModal transportId={tid} onClose={() => setModal(null)} onDone={() => { setModal(null); refresh(); }} />}
       {modal === "truck" && <AddTruckModal transportId={tid} drivers={drivers} onClose={() => setModal(null)} onDone={() => { setModal(null); refresh(); }} />}
       {modal === "maintenance" && <AddMaintenanceModal transportId={tid} trucks={trucks} onClose={() => setModal(null)} onDone={() => { setModal(null); refresh(); }} />}
-      {extraGroup && <ExtraOilModal group={extraGroup} transportId={tid} onClose={() => setExtraGroup(null)} onDone={() => { setExtraGroup(null); refresh(); }} />}
+      {extraGroup && <ExtraOilModal group={extraGroup} transportId={tid} dieselPrice={activeTransport?.dieselPrice || 0} onClose={() => setExtraGroup(null)} onDone={() => { setExtraGroup(null); refresh(); }} />}
       {notifOpen && <NotificationsModal items={notifs.notifications} onClose={() => setNotifOpen(false)} />}
       {modal === "manager" && <AddManagerModal transportId={tid} onClose={() => setModal(null)} onDone={() => { setModal(null); refresh(); }} />}
       {modal === "salary" && <GenerateSalaryModal transportId={tid} drivers={drivers} onClose={() => setModal(null)} onDone={() => { setModal(null); refresh(); }} />}
@@ -2018,16 +2050,33 @@ function AddMaintenanceModal({ transportId, trucks, onClose, onDone }) {
 }
 
 // Add extra oil against a specific shipment/delivery — context comes from the ledger row.
-function ExtraOilModal({ group, transportId, onClose, onDone }) {
+// Either litres OR amount (₹) — the diesel rate links them, so filling one auto-fills the other.
+function ExtraOilModal({ group, transportId, dieselPrice = 0, onClose, onDone }) {
   const lead = group.lead || group.loads[0];
-  const [f, setF] = useState({ litres: "", reason: "breakdown", ratePerL: "", notes: "" });
+  const [f, setF] = useState({ litres: "", amount: "", ratePerL: dieselPrice ? String(dieselPrice) : "", reason: "breakdown", notes: "" });
   const [busy, setBusy] = useState(false);
-  const set = (k) => (v) => setF({ ...f, [k]: v });
+  const round2 = (n) => Math.round(n * 100) / 100;
+  function update(patch) {
+    setF((prev) => {
+      const next = { ...prev, ...patch };
+      const rate = Number(next.ratePerL) || 0;
+      if (rate > 0) {
+        if ("litres" in patch) next.amount = next.litres === "" ? "" : String(round2(Number(next.litres) * rate));
+        else if ("amount" in patch) next.litres = next.amount === "" ? "" : String(round2(Number(next.amount) / rate));
+        else if ("ratePerL" in patch) {
+          if (Number(next.litres) > 0) next.amount = String(round2(Number(next.litres) * rate));
+          else if (Number(next.amount) > 0) next.litres = String(round2(Number(next.amount) / rate));
+        }
+      }
+      return next;
+    });
+  }
+  const set = (k) => (v) => update({ [k]: v });
   async function save() {
-    if (!(Number(f.litres) > 0)) { Alert.alert("Litres", "Enter litres greater than 0."); return; }
+    if (!(Number(f.litres) > 0) && !(Number(f.amount) > 0)) { Alert.alert("Extra oil", "Enter extra litres or an amount."); return; }
     setBusy(true);
     try {
-      await addExtraOil({ transportId, loadId: lead.id, shipmentNo: group.shipmentNo, invoiceNumber: lead.invoiceNumber, litres: Number(f.litres) || 0, reason: f.reason, ratePerL: Number(f.ratePerL) || 0, notes: f.notes });
+      await addExtraOil({ transportId, loadId: lead.id, shipmentNo: group.shipmentNo, invoiceNumber: lead.invoiceNumber, litres: Number(f.litres) || 0, cost: Number(f.amount) || 0, ratePerL: Number(f.ratePerL) || 0, reason: f.reason, notes: f.notes });
       onDone();
     } catch (e) { Alert.alert("Error", String(e.message || e)); } finally { setBusy(false); }
   }
@@ -2043,8 +2092,10 @@ function ExtraOilModal({ group, transportId, onClose, onDone }) {
       </View>
       <View style={{ height: 6 }} />
       <LInput icon="fuel" placeholder="Extra litres given" keyboardType="numeric" value={f.litres} onChangeText={set("litres")} />
+      <LInput icon="currency-inr" placeholder="Amount ₹" keyboardType="numeric" value={f.amount} onChangeText={set("amount")} />
       <LInput icon="cash" placeholder="Diesel rate ₹/L (optional)" keyboardType="numeric" value={f.ratePerL} onChangeText={set("ratePerL")} />
       <LInput icon="text" placeholder="Notes (what happened)" value={f.notes} onChangeText={set("notes")} />
+      <Text style={[s.fieldHint, { marginBottom: 8 }]}>Enter litres or amount — with a diesel rate set, the other fills in automatically.</Text>
       <AppButton title={busy ? "Saving…" : "Save extra oil"} icon="content-save" onPress={save} loading={busy} />
       <CancelBtn onClose={onClose} />
     </Sheet>
@@ -2219,7 +2270,7 @@ function GmailCard({ transportId }) {
   const [connecting, setConnecting] = useState(false);
   function loadStatus() {
     return gmailStatus(transportId)
-      .then((s) => { setStatus(s || { connected: false }); if (s?.senders?.length) setSenders(s.senders.join(", ")); setChecked(true); return s; })
+      .then((s) => { setStatus(s || { connected: false }); setSenders(s?.senders?.length ? s.senders.join(", ") : "nayaraenergy.com, icici.bank.in"); setChecked(true); return s; })
       .catch(() => { setStatus({ connected: false }); setChecked(true); });
   }
   useEffect(() => { loadStatus(); }, [transportId]);
@@ -2272,12 +2323,12 @@ function GmailCard({ transportId }) {
             <Text style={[s.fieldHint, { flex: 1 }]}>Connected as {status.email || "your account"}. Auto-files invoices, freight statements, payments &amp; FASTag. Already-imported mails are skipped.</Text>
             <TouchableOpacity onPress={disconnect}><Text style={{ color: C.red, fontWeight: "700", fontSize: 12.5, marginLeft: 8 }}>Disconnect</Text></TouchableOpacity>
           </View>
-          <Text style={[s.section, { marginTop: 10 }]}>Only from these senders (optional)</Text>
+          <Text style={[s.section, { marginTop: 10 }]}>Trusted senders (alerts & import)</Text>
           <View style={[s.inputWrap, { marginBottom: 0 }]}>
             <MaterialCommunityIcons name="at" size={18} color={C.faint} />
-            <TextInput style={s.input} value={senders} onChangeText={setSenders} autoCapitalize="none" keyboardType="email-address" placeholder="@nayaraenergy.com, @blackbuck.com" placeholderTextColor={C.faint} />
+            <TextInput style={s.input} value={senders} onChangeText={setSenders} autoCapitalize="none" keyboardType="email-address" placeholder="nayaraenergy.com, icici.bank.in" placeholderTextColor={C.faint} />
           </View>
-          <Text style={[s.fieldHint, { marginTop: 4 }]}>A domain catches every email from or to that company. Leave blank to import from everyone.</Text>
+          <Text style={[s.fieldHint, { marginTop: 4 }]}>Only these get bell alerts & bulk-import, so random PDFs (Groww, etc.) never notify. Defaults to Nayara + your bank; a domain catches everyone at that company.</Text>
           <Text style={[s.section, { marginTop: 10 }]}>Period</Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
             {PERIODS.map(([d, lbl]) => (

@@ -56,7 +56,8 @@ function groupByShipment(loads, extra) {
 }
 
 export default function Ledger() {
-  const { activeId, activeCompany = "all" } = useApp();
+  const { activeId, activeCompany = "all", transports } = useApp();
+  const dieselPrice = transports?.find((t) => t.id === activeId)?.dieselPrice || 0;
   const [data, setData] = useState({ loads: [], summary: null });
   const [extra, setExtra] = useState([]);
   const [filter, setFilter] = useState("all");
@@ -182,7 +183,7 @@ export default function Ledger() {
       </Table>
 
       {ConfirmModal}
-      {extraFor && <ExtraOilModal group={extraFor} transportId={activeId} onClose={() => setExtraFor(null)} onSaved={() => { setExtraFor(null); load(); }} />}
+      {extraFor && <ExtraOilModal group={extraFor} transportId={activeId} dieselPrice={dieselPrice} onClose={() => setExtraFor(null)} onSaved={() => { setExtraFor(null); load(); }} />}
     </Box>
   );
 }
@@ -320,12 +321,12 @@ function ShipmentGroup({ g, fastag, onAddExtra, onRemoveExtra }) {
           <Td colSpan={13} sx={{ bgcolor: "rgba(225,29,72,0.04)", py: 0.75 }}>
             <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, fontSize: 13, pl: 2 }}>
               <Fuel size={14} color="#e11d48" />
-              <Box component="span" sx={{ fontWeight: 700, color: "#e11d48" }}>+{e.litres} L extra</Box>
+              <Box component="span" sx={{ fontWeight: 700, color: "#e11d48" }}>{e.litres > 0 ? `+${e.litres} L extra` : `+${rupee(e.cost)} extra`}</Box>
               <Badge tone="rose">{reasonLabel(e.reason)}</Badge>
               {e.driverName ? <Box component="span" sx={{ color: "text.secondary" }}>{e.driverName}</Box> : null}
               <Box component="span" sx={{ color: "text.disabled" }}>{e.date ? new Date(e.date).toLocaleDateString("en-IN") : ""}</Box>
               {e.notes ? <Box component="span" sx={{ color: "text.secondary", fontStyle: "italic" }}>“{e.notes}”</Box> : null}
-              {e.cost ? <Box component="span" sx={{ color: "text.secondary" }}>{rupee(e.cost)}</Box> : null}
+              {e.litres > 0 && e.cost ? <Box component="span" sx={{ color: "text.secondary" }}>{rupee(e.cost)}</Box> : null}
               <Box component="span" sx={{ ml: "auto" }}><IconButton Icon={Trash2} label="Remove" tone="rose" onClick={() => onRemoveExtra(e.id)} /></Box>
             </Box>
           </Td>
@@ -352,19 +353,41 @@ function ShipmentGroup({ g, fastag, onAddExtra, onRemoveExtra }) {
   );
 }
 
-function ExtraOilModal({ group, transportId, onClose, onSaved }) {
+function ExtraOilModal({ group, transportId, dieselPrice = 0, onClose, onSaved }) {
   const lead = group.lead || group.loads[0];
-  const [f, setF] = useState({ litres: "", reason: "breakdown", ratePerL: "", notes: "" });
+  // Either "Extra litres" OR "Amount ₹" — whichever the owner has. The diesel rate links them, so
+  // filling one auto-fills the other; both get saved.
+  const [f, setF] = useState({ litres: "", amount: "", ratePerL: dieselPrice ? String(dieselPrice) : "", reason: "breakdown", notes: "" });
   const [busy, setBusy] = useState(false);
-  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const round2 = (n) => Math.round(n * 100) / 100;
+
+  // Update a field and derive the linked one via the diesel rate (litres × rate = amount).
+  function update(patch) {
+    setF((prev) => {
+      const next = { ...prev, ...patch };
+      const rate = Number(next.ratePerL) || 0;
+      if (rate > 0) {
+        if ("litres" in patch) next.amount = next.litres === "" ? "" : String(round2(Number(next.litres) * rate));
+        else if ("amount" in patch) next.litres = next.amount === "" ? "" : String(round2(Number(next.amount) / rate));
+        else if ("ratePerL" in patch) {
+          if (Number(next.litres) > 0) next.amount = String(round2(Number(next.litres) * rate));
+          else if (Number(next.amount) > 0) next.litres = String(round2(Number(next.amount) / rate));
+        }
+      }
+      return next;
+    });
+  }
+  const set = (k) => (e) => update({ [k]: e.target.value });
+  const canSave = Number(f.litres) > 0 || Number(f.amount) > 0;
 
   async function save() {
-    if (!(Number(f.litres) > 0)) return;
+    if (!canSave) return;
     setBusy(true);
     try {
       await api("/api/extra-oil", { method: "POST", body: {
         transportId, loadId: lead.id, shipmentNo: group.shipmentNo, invoiceNumber: lead.invoiceNumber,
-        litres: Number(f.litres), reason: f.reason, ratePerL: Number(f.ratePerL) || 0, notes: f.notes,
+        litres: Number(f.litres) || 0, cost: Number(f.amount) || 0, ratePerL: Number(f.ratePerL) || 0,
+        reason: f.reason, notes: f.notes,
       } });
       onSaved();
     } finally { setBusy(false); }
@@ -378,13 +401,15 @@ function ExtraOilModal({ group, transportId, onClose, onSaved }) {
       </Box>
       <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2,1fr)", gap: 1.5 }}>
         <Field label="Extra litres"><Input type="number" value={f.litres} onChange={set("litres")} placeholder="e.g. 20" autoFocus /></Field>
+        <Field label="Amount (₹)"><Input type="number" value={f.amount} onChange={set("amount")} placeholder="e.g. 2000" /></Field>
+        <Field label="Diesel rate (₹/L, optional)"><Input type="number" value={f.ratePerL} onChange={set("ratePerL")} placeholder="e.g. 95" /></Field>
         <Field label="Reason"><Select value={f.reason} onChange={set("reason")}>{REASONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
-        <Field label="Diesel rate (₹/L, optional)"><Input type="number" value={f.ratePerL} onChange={set("ratePerL")} /></Field>
-        <Field label="Notes (optional)"><Input value={f.notes} onChange={set("notes")} placeholder="What happened" /></Field>
+        <Box sx={{ gridColumn: "1 / -1" }}><Field label="Notes (optional)"><Input value={f.notes} onChange={set("notes")} placeholder="What happened" /></Field></Box>
       </Box>
+      <Typography sx={{ mt: 1, fontSize: 12, color: "text.disabled" }}>Enter litres or amount — with a diesel rate set, the other fills in automatically. Both are saved.</Typography>
       <Box sx={{ mt: 2, display: "flex", justifyContent: "flex-end", gap: 1 }}>
         <Button variant="secondary" onClick={onClose}>Cancel</Button>
-        <Button onClick={save} disabled={busy || !(Number(f.litres) > 0)}>Save</Button>
+        <Button onClick={save} disabled={busy || !canSave}>Save</Button>
       </Box>
     </Modal>
   );

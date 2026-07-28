@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { dbConnect } from "@/lib/mongoose";
 import { Truck, toTruck } from "@/lib/models";
 import { resolveScope } from "@/lib/api/scope";
+import { recomputeShipmentOil } from "@/lib/services/ledger";
 
 // GET /api/trucks?transportId= — trucks in a transport
 export async function GET(request) {
@@ -30,5 +31,9 @@ export async function POST(request) {
     averageKmL: Number(b.averageKmL) || 4,
     assignedDriverId: b.assignedDriverId || null,
   });
+  // A new tanker's plate may match loads already imported → cost them at this tanker's mileage.
+  if (truck.registrationNo) {
+    try { await recomputeShipmentOil({ transportId: scope.transportId, ownerId: scope.ownerId }); } catch {}
+  }
   return NextResponse.json({ truck: toTruck(truck) }, { status: 201 });
 }

@@ -4,6 +4,7 @@ import { GmailConnection } from "@/lib/models";
 import { verifyMobileToken } from "@/lib/mobileAuth";
 import { exchangeCode, getUserEmail } from "@/lib/google/gmail";
 import { encryptSecret } from "@/lib/crypto";
+import { DEFAULT_SENDERS } from "@/lib/services/gmailImport";
 
 // OAuth redirect that hits the DB — must run at request time, never statically prerendered.
 export const dynamic = "force-dynamic";
@@ -50,6 +51,8 @@ export async function GET(request) {
         email,
         refreshTokenEnc: encryptSecret(tokens.refresh_token),
         connectedAt: new Date(),
+        // Seed trusted senders on first connect only — never overwrite an owner's saved list.
+        $setOnInsert: { senders: DEFAULT_SENDERS },
       },
       { upsert: true, new: true }
     );

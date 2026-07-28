@@ -7,6 +7,11 @@ import { importFastagPdf } from "@/lib/services/fastag";
 
 // Shared helpers for Gmail bulk import (used by scan-ids + import-message + import-all).
 
+// Default trusted senders every inbox starts with (and falls back to when none are configured), so
+// alerts/imports cover the oil company + bank out of the box and random inbox PDFs (Groww, etc.)
+// never notify. The owner can add/replace these in Settings → Gmail.
+export const DEFAULT_SENDERS = ["nayaraenergy.com", "icici.bank.in"];
+
 // Normalise a sender entry to a Gmail `from:` term. "@nayaraenergy.com" / "nayaraenergy.com"
 // → bare domain (matches every address there); a full address is kept as-is.
 export function cleanSender(s) {

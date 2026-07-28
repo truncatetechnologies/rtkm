@@ -8,8 +8,9 @@ const GmailConnectionSchema = new mongoose.Schema(
     email: { type: String, default: "" },
     refreshTokenEnc: { type: String, default: "" }, // AES-encrypted refresh token
     // Sender domains/emails to bulk-import statements from (e.g. "@nayaraenergy.com",
-    // "@blackbuck.com"). A bare domain matches every address at that company.
-    senders: { type: [String], default: [] },
+    // "@blackbuck.com"). A bare domain matches every address at that company. New inboxes start
+    // with the oil company + bank so alerts work out of the box; the owner can change these.
+    senders: { type: [String], default: () => ["nayaraenergy.com", "icici.bank.in"] },
     connectedAt: { type: Date, default: () => new Date() },
     lastScanAt: { type: Date, default: null },
   },

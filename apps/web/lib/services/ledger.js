@@ -81,10 +81,24 @@ async function saveFile() {
 export async function recomputeShipmentOil(scope) {
   await dbConnect();
   const transport = await Transport.findById(scope.transportId).select("tankerAvg dieselPrice mealAllowancePerTrip");
-  const avg = Number(transport?.tankerAvg) > 0 ? Number(transport.tankerAvg) : 4.5;
+  // Fallback only — the actual tanker's own mileage is used when we can identify it (below).
+  const fallbackAvg = Number(transport?.tankerAvg) > 0 ? Number(transport.tankerAvg) : 4.5;
   // Global diesel price (₹/L) — stamped on every load so oilCost in the ledger matches reports.
   const price = Number(transport?.dieselPrice) || 0;
   const mealDefault = Number(transport?.mealAllowancePerTrip) || 0;
+
+  // Per-tanker mileage: a truck added at 5 km/L must be costed at 5, not the transport default.
+  const trucks = await Truck.find({ transportId: scope.transportId }).select("registrationNo averageKmL");
+  const truckById = {}, truckByReg = {};
+  for (const tk of trucks) {
+    truckById[String(tk._id)] = tk;
+    if (tk.registrationNo) truckByReg[tk.registrationNo.replace(/\s/g, "").toUpperCase()] = tk;
+  }
+  const avgForLoad = (l) => {
+    const tk = (l?.truckId && truckById[String(l.truckId)]) || truckByReg[(l?.vehicleNo || "").replace(/\s/g, "").toUpperCase()];
+    return Number(tk?.averageKmL) > 0 ? Number(tk.averageKmL) : fallbackAvg;
+  };
+
   const loads = await Load.find({ transportId: scope.transportId });
 
   const groups = new Map(); // key -> [loads]
@@ -96,10 +110,12 @@ export async function recomputeShipmentOil(scope) {
 
   for (const members of groups.values()) {
     const maxRtkm = members.reduce((mx, m) => Math.max(mx, m.rtkm || 0), 0);
-    const oil = avg > 0 ? Math.ceil(maxRtkm / avg) : 0;
     // Lead = the farthest pump (max rtkm); ties keep the first.
     let lead = members[0];
     for (const m of members) if ((m.rtkm || 0) > (lead.rtkm || 0)) lead = m;
+    // One tanker per shipment → cost the trip at that tanker's mileage (from the lead load).
+    const avg = avgForLoad(lead);
+    const oil = avg > 0 ? Math.ceil(maxRtkm / avg) : 0;
     // Meal allowance is carried once per trip on the lead load. A manual per-trip override (set on
     // any member) wins; otherwise it follows the transport default.
     const manual = members.find((m) => m.mealAllowanceManual);
@@ -129,9 +145,15 @@ export async function recomputeShipmentOil(scope) {
 export async function shipmentSummaryForLoad(scope, load) {
   await dbConnect();
   const transport = await Transport.findById(scope.transportId).select("tankerAvg dieselPrice mealAllowancePerTrip");
-  const avg = Number(transport?.tankerAvg) > 0 ? Number(transport.tankerAvg) : 4.5;
+  const fallbackAvg = Number(transport?.tankerAvg) > 0 ? Number(transport.tankerAvg) : 4.5;
   const price = Number(transport?.dieselPrice) || 0;
   const mealDefault = Number(transport?.mealAllowancePerTrip) || 0;
+  // Use this shipment's actual tanker mileage (fall back to the transport default).
+  let avg = fallbackAvg;
+  const tk = load.truckId
+    ? await Truck.findById(load.truckId).select("averageKmL")
+    : await Truck.findOne({ transportId: scope.transportId, registrationNo: load.vehicleNo || "___none___" }).select("averageKmL");
+  if (Number(tk?.averageKmL) > 0) avg = Number(tk.averageKmL);
   const filter = load.shipmentNo
     ? { transportId: scope.transportId, shipmentNo: load.shipmentNo }
     : { _id: load._id };

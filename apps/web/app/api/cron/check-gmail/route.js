@@ -4,7 +4,7 @@ import { GmailConnection } from "@/lib/models";
 import { accessTokenFromRefresh, listPdfAttachments } from "@/lib/google/gmail";
 import { decryptSecret } from "@/lib/crypto";
 import { createNotification } from "@/lib/services/notifications";
-import { buildQuery, cleanSender } from "@/lib/services/gmailImport";
+import { buildQuery, cleanSender, DEFAULT_SENDERS } from "@/lib/services/gmailImport";
 import { syncGateIns } from "@/lib/services/gateIn";
 import { syncDocExpiry } from "@/lib/services/vehicleAlert";
 import { syncDeliveryConfirmations } from "@/lib/services/deliveryConfirmation";
@@ -37,9 +37,11 @@ async function run(request) {
       try { totalNew += (await syncDeliveryConfirmations({ scope, days: since })).shortagesCreated || 0; } catch { /* continue */ }
 
       // New PDF attachments — only alert for trusted senders (oil company / bank), configured in
-      // Settings → Gmail. No senders set → no PDF alerts (random personal PDFs never notify).
-      const senders = (conn.senders || []).map(cleanSender).filter(Boolean);
-      if (senders.length) {
+      // Settings → Gmail. When none are set we fall back to the built-in defaults (Nayara + ICICI)
+      // so random personal PDFs (Groww, etc.) never notify.
+      let senders = (conn.senders || []).map(cleanSender).filter(Boolean);
+      if (!senders.length) senders = DEFAULT_SENDERS;
+      {
         const token = await accessTokenFromRefresh(decryptSecret(conn.refreshTokenEnc));
         const messages = await listPdfAttachments(token, buildQuery({ senders, days: since }));
         for (const m of messages) {

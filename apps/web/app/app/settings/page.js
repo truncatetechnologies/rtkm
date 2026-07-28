@@ -35,8 +35,11 @@ export default function SettingsPage() {
   const { data: statusData, mutate: mutateStatus } = useApi(activeId ? `/api/integrations/gmail/status?transportId=${activeId}` : null);
   const status = statusData?.gmail;
 
-  // Prefill the sender box once from whatever was saved last time.
-  useEffect(() => { if (senders === null && status?.senders) setSenders(status.senders.join(", ")); }, [status, senders]);
+  // Prefill the sender box once from whatever was saved last time; if none saved, seed the defaults
+  // (oil company + bank) so alerts are trusted-sender-only out of the box.
+  useEffect(() => {
+    if (senders === null && status) setSenders(status.senders?.length ? status.senders.join(", ") : "nayaraenergy.com, icici.bank.in");
+  }, [status, senders]);
 
   if (!activeId) return <Card>Select or create a transport first.</Card>;
   const connect = () => { window.location.href = `/api/integrations/gmail/connect?transportId=${activeId}`; };
@@ -131,7 +134,7 @@ export default function SettingsPage() {
                   <Box sx={{ mt: 1.5, borderRadius: 3, border: "1px solid", borderColor: "rgba(79,70,229,0.18)", bgcolor: "rgba(79,70,229,0.03)", p: 1.5 }}>
                     <Typography component="label" sx={{ fontSize: 13, fontWeight: 700, color: "text.primary" }}>Trusted senders (for alerts &amp; auto-import)</Typography>
                     <Typography sx={{ fontSize: 12, color: "text.secondary", mb: 1 }}>
-                      Only emails from/to these get a bell alert and bulk-import. <b>Leave blank and you get NO Gmail alerts</b> (so random inbox PDFs never notify). For Nayara use <b>nayaraenergy.com</b> and your bank, e.g. <b>icici.bank.in</b>.
+                      Only emails from/to these get a bell alert and bulk-import — so random inbox PDFs (Groww, etc.) never notify. Defaults to <b>nayaraenergy.com</b> + your bank <b>icici.bank.in</b>; add or replace as needed (a bare domain matches everyone at that company).
                     </Typography>
                     <Box component="textarea" rows={2} value={senders || ""} onChange={(e) => { setSenders(e.target.value); setSendersSaved(false); }}
                       placeholder="nayaraenergy.com, icici.bank.in"

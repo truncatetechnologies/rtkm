@@ -3,6 +3,7 @@ import { dbConnect } from "@/lib/mongoose";
 import { Truck, toTruck, User } from "@/lib/models";
 import { requireAuth, canAccessTransport } from "@/lib/auth/session";
 import { unauth } from "@/lib/api/scope";
+import { recomputeShipmentOil } from "@/lib/services/ledger";
 
 async function loadTruck(id, me) {
   const truck = await Truck.findById(id);
@@ -32,6 +33,9 @@ export async function PUT(request, { params }) {
     if (newDriver) await User.updateOne({ _id: newDriver }, { assignedTruckId: truck._id });
   }
   await truck.save();
+  // Re-cost every shipment this tanker drove at its (possibly new) mileage. Idempotent — only loads
+  // whose diesel actually changes get re-saved — so saving a truck also heals stale ledger numbers.
+  try { await recomputeShipmentOil({ transportId: truck.transportId, ownerId: truck.ownerId }); } catch {}
   return NextResponse.json({ truck: toTruck(truck) });
 }
 
