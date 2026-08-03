@@ -60,6 +60,9 @@ import Close from "@mui/icons-material/Close";
 import Autorenew from "@mui/icons-material/Autorenew";
 import DownloadMui from "@mui/icons-material/Download";
 import MenuMui from "@mui/icons-material/Menu";
+import WhatsAppMui from "@mui/icons-material/WhatsApp";
+import ContentCopy from "@mui/icons-material/ContentCopy";
+import SendMui from "@mui/icons-material/Send";
 
 // Wrap a MUI icon so `size` (px) maps to fontSize and `color` (any CSS color) maps to sx.
 function ic(MuiIcon) {
@@ -123,6 +126,9 @@ export const Truck = ic(LocalShipping);
 export const RefreshCw = ic(Autorenew);
 export const Download = ic(DownloadMui);
 export const Menu = ic(MenuMui);
+export const WhatsApp = ic(WhatsAppMui);
+export const Copy = ic(ContentCopy);
+export const Send = ic(SendMui);
 export const Undo2 = ic(Undo);
 export const Upload = ic(FileUpload);
 export const UploadCloud = ic(CloudUpload);

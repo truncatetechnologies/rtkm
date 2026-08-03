@@ -7,7 +7,7 @@ import Typography from "@mui/material/Typography";
 import {
   LayoutDashboard, Building2, Truck, Users, UserCog, Package, AlertTriangle,
   Wrench, Wallet, LogOut, Calculator, ChevronDown, ChevronRight, Settings, Scale, BarChart3, History,
-  ChevronsLeft, ChevronsRight, Sparkles, Gauge, Toll, Warehouse, AlertBell, Menu, X,
+  ChevronsLeft, ChevronsRight, Sparkles, Gauge, Toll, Warehouse, AlertBell, Menu, X, WhatsApp,
 } from "@/components/icons";
 import IconButton from "@mui/material/IconButton";
 import Tooltip from "@mui/material/Tooltip";
@@ -23,6 +23,7 @@ import { GlobalLoadingBar } from "@/components/ui";
 const OPS_NAV = [
   { href: "/app", label: "Overview", Icon: LayoutDashboard },
   { href: "/app/loads", label: "Loads", Icon: Package },
+  { href: "/app/tt-status", label: "TT Status", Icon: WhatsApp },
   { href: "/app/ledger", label: "Statement Of Freight", Icon: Scale },
   { href: "/app/shortages", label: "Shortage Cuts", Icon: AlertTriangle },
   { href: "/app/meter-readings", label: "Meter Readings", Icon: Gauge },

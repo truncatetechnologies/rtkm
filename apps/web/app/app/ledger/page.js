@@ -4,7 +4,7 @@ import { useApp } from "@/lib/appContext";
 import { api } from "@/lib/clientApi";
 import { Card, Table, Td, Tr, Badge, Tile, Button, Modal, Field, Input, Select, IconButton, useConfirm, rupee, PageLoader, SkeletonPage } from "@/components/ui";
 import { Box, Typography } from "@mui/material";
-import { Wallet, IndianRupee, TrendingDown, Clock, Fuel, Truck, Plus, Trash2, ChevronDown, ChevronRight, AlertTriangle, CheckCircle2, Toll, RefreshCw } from "@/components/icons";
+import { Wallet, IndianRupee, TrendingDown, Clock, Fuel, Truck, Plus, Trash2, ChevronDown, ChevronRight, AlertTriangle, CheckCircle2, Toll } from "@/components/icons";
 import SyncBar from "@/components/SyncBar";
 
 const FILTERS = [["all", "All"], ["pending", "Pending"], ["settled", "Settled"]];
@@ -65,19 +65,7 @@ export default function Ledger() {
   const [loading, setLoading] = useState(true);
   const [extraFor, setExtraFor] = useState(null); // shipment group we're adding extra oil to
   const [helpOpen, setHelpOpen] = useState(false);
-  const [recomputing, setRecomputing] = useState(false);
   const { confirm, ConfirmModal } = useConfirm();
-
-  async function recomputeSettlements() {
-    if (!(await confirm({ title: "Recompute settlements?", message: "Re-applies every saved bank payment advice to the current deliveries. Use this after re-importing corrected freight statements. No PDFs are re-uploaded.", confirmLabel: "Recompute" }))) return;
-    setRecomputing(true);
-    try {
-      const r = await api("/api/settlements/recompute", { method: "POST", body: { transportId: activeId }, timeout: 120000, retries: 0 });
-      await load();
-      alert(`Recomputed ${r.applied} payment advice(s). Received now totals ₹${Math.round(r.totalReceived || 0).toLocaleString("en-IN")}.`);
-    } catch (e) { alert(`Recompute failed: ${e.message || e}`); }
-    finally { setRecomputing(false); }
-  }
 
   const load = useCallback(async () => {
     if (!activeId) return;
@@ -177,9 +165,6 @@ export default function Ledger() {
           </Button>
         ))}
         <Box sx={{ ml: { sm: "auto" }, display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
-          <Button variant="secondary" Icon={RefreshCw} onClick={recomputeSettlements} disabled={recomputing}>
-            {recomputing ? "Recomputing…" : "Recompute settlements"}
-          </Button>
           <SyncBar page="ledger" onDone={load} label="Sync from Gmail" />
           <Typography component="span" sx={{ fontSize: 13, color: "text.secondary" }}>Period</Typography>
           <Select value={period} onChange={(e) => setPeriod(e.target.value)} sx={{ width: "auto", minWidth: 130 }}>

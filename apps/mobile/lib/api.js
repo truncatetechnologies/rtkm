@@ -109,6 +109,7 @@ export async function getTrucks(transportId) { return (await req(`/api/trucks?tr
 export async function createTruck(payload) { return (await req("/api/trucks", { method: "POST", body: payload })).truck; }
 export async function updateTruck(id, payload) { return (await req(`/api/trucks/${id}`, { method: "PUT", body: payload })).truck; }
 export async function syncTruckVahan(id) { return (await req(`/api/trucks/${id}/vahan-sync`, { method: "POST", timeout: 30000 })).truck; }
+export async function getTTStatus(transportId) { return await req(`/api/tt-status?transportId=${transportId}`); }
 export async function getLoads(transportId) { return (await req(`/api/loads?transportId=${transportId}`)).loads; }
 export async function getShortages(transportId) { return (await req(`/api/shortages?transportId=${transportId}`)).shortages; }
 // Capture shortages early from Nayara delivery-confirmation emails (before the monthly freight PDF).

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, Alert, Modal, Image, ActivityIndicator, Animated, Dimensions } from "react-native";
+import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, Alert, Modal, Image, ActivityIndicator, Animated, Dimensions, Linking, Share } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import * as WebBrowser from "expo-web-browser";
 import { getUser, setToken, setUser, getServerUrl, getToken } from "../../lib/config";
 import {
-  login, ownerRegister, getTransports, createTransport, updateTransport, wipeTransport, syncRun, recomputeSettlements, getMembers, createMember, updateMember, getTrucks, createTruck, updateTruck, syncTruckVahan,
+  login, ownerRegister, getTransports, createTransport, updateTransport, wipeTransport, syncRun, getMembers, createMember, updateMember, getTrucks, createTruck, updateTruck, syncTruckVahan, getTTStatus,
   getLoads, getShortages, syncDeliveries, getSpend, getMyLoads, getMyPayslips,
   uploadInvoice, uploadShortage, confirmInvoice, confirmShortage, setMealAllowance,
   getMaintenance, createMaintenance, getSalaries, generateSalary, paySalary, discardSalary,
@@ -140,6 +140,73 @@ function GmailStrip({ transportId, onConnected }) {
         {connecting ? <ActivityIndicator size="small" color="#fff" /> : <MaterialCommunityIcons name="gmail" size={15} color="#fff" />}
         <Text style={{ color: "#fff", fontWeight: "700", fontSize: 13 }}>Connect</Text>
       </TouchableOpacity>
+    </View>
+  );
+}
+
+// Daily "which tankers are free to load" WhatsApp message for the depot group.
+function prettyReg(r) {
+  const s = String(r || "").replace(/\s/g, "").toUpperCase();
+  const m = s.match(/^([A-Z]{2})(\d{1,2})([A-Z]{1,3})(\d{1,4})$/);
+  return m ? `${m[1]} ${m[2]} ${m[3]} ${m[4]}` : s;
+}
+function buildTTMessage(rows, transportName) {
+  const avail = rows.filter((r) => r.status === "available");
+  const trip = rows.filter((r) => r.status === "on_trip");
+  const lines = ["Good morning sir", "Available TT For Loading"];
+  let n = 1;
+  avail.forEach((r) => lines.push(`${n++}- ${prettyReg(r.registrationNo)}  D/H ok`));
+  if (trip.length) { lines.push("              On trip"); trip.forEach((r) => lines.push(`${n++}- ${prettyReg(r.registrationNo)}`)); }
+  lines.push("", transportName || "");
+  return lines.join("\n");
+}
+
+function TTStatusSection({ transportId, transportName }) {
+  const [data, setData] = useState(null);
+  const [overrides, setOverrides] = useState({});
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    let on = true; setLoading(true);
+    getTTStatus(transportId).then((d) => { if (on) setData(d); }).catch(() => {}).finally(() => { if (on) setLoading(false); });
+    return () => { on = false; };
+  }, [transportId]);
+  const rows = (data?.rows || []).map((r) => ({ ...r, status: overrides[r.id] || r.status }));
+  const message = buildTTMessage(rows, data?.transportName || transportName);
+  const flip = (r) => setOverrides((o) => ({ ...o, [r.id]: r.status === "available" ? "on_trip" : "available" }));
+  async function send() {
+    const url = "whatsapp://send?text=" + encodeURIComponent(message);
+    try { if (await Linking.canOpenURL(url)) { await Linking.openURL(url); return; } } catch {}
+    try { await Share.share({ message }); } catch {}
+  }
+  if (loading) return <View style={{ padding: 30, alignItems: "center" }}><ActivityIndicator color={C.green} /></View>;
+  return (
+    <View style={{ marginTop: S.md }}>
+      <Text style={s.rowMeta}>Status is auto-guessed from the last 2 days of trips. Tap a tanker to flip it, then send to the depot group.</Text>
+      <View style={{ height: S.md }} />
+      {rows.length === 0 ? <EmptyState icon="tanker-truck" text="No tankers yet" /> : rows.map((r) => {
+        const avail = r.status === "available";
+        return (
+          <TouchableOpacity key={r.id} onPress={() => flip(r)} activeOpacity={0.7}
+            style={{ flexDirection: "row", alignItems: "center", gap: 10, padding: 12, marginBottom: 8, borderRadius: R.lg, borderWidth: 1,
+              borderColor: avail ? "rgba(5,150,105,0.35)" : "rgba(217,119,6,0.35)", backgroundColor: avail ? "rgba(5,150,105,0.06)" : "rgba(217,119,6,0.06)" }}>
+            <MaterialCommunityIcons name="tanker-truck" size={20} color={avail ? "#059669" : "#b45309"} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={{ fontSize: 15, fontWeight: "800", color: C.ink }}>{prettyReg(r.registrationNo)}</Text>
+              {r.name ? <Text style={{ fontSize: 12, color: C.faint }}>{r.name}</Text> : null}
+            </View>
+            <View style={{ backgroundColor: (avail ? "#059669" : "#d97706") + "1A", borderRadius: 8, paddingHorizontal: 9, paddingVertical: 4 }}>
+              <Text style={{ color: avail ? "#059669" : "#b45309", fontSize: 12, fontWeight: "800" }}>{avail ? "Available" : "On trip"}</Text>
+            </View>
+          </TouchableOpacity>
+        );
+      })}
+      <View style={[{ backgroundColor: C.card, borderRadius: R.lg, borderWidth: 1, borderColor: "rgba(15,23,42,0.06)", padding: 12, marginTop: 6 }, shadow]}>
+        <Text style={{ fontSize: 12, fontWeight: "800", color: C.faint, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 6 }}>Message</Text>
+        <Text style={{ fontSize: 13.5, color: C.ink, lineHeight: 22 }}>{message}</Text>
+      </View>
+      <View style={{ marginTop: 12 }}>
+        <AppButton title="Send on WhatsApp" icon="whatsapp" onPress={send} />
+      </View>
     </View>
   );
 }
@@ -632,6 +699,7 @@ const SETUP_KEYS = SETUP_TABS.map((t) => t.key);
 // Sections shown as a tappable bento MENU grid (replaces the hard-to-use chip row). "home" is the
 // dashboard; tapping a tile opens that section full-screen with a back button.
 const MENU = [
+  { key: "ttStatus", label: "TT Status", icon: "whatsapp" },
   { key: "loads", label: "Loads", icon: "truck" },
   { key: "ledger", label: "Statement Of Freight", icon: "clipboard-list" },
   { key: "shortages", label: "Shortage Cuts", icon: "alert" },
@@ -650,6 +718,7 @@ const MENU = [
 ];
 const SECTION_LABEL = Object.fromEntries([...OPS_TABS, ...MENU].map((t) => [t.key, t.label]));
 const MENU_COLOR = {
+  ttStatus: "#25D366",
   loads: "#2563EB", ledger: "#4F46E5", shortages: "#E11D48", fastag: "#7C3AED", gatein: "#0D9488",
   alerts: "#D97706", meterReadings: "#2563EB", maintenance: "#059669", salaries: "#0D9488",
   reports: "#4F46E5", drivers: "#2563EB", trucks: "#059669", managers: "#7C3AED", uploads: "#6B7280", settings: "#4F46E5",
@@ -843,7 +912,6 @@ function OwnerFleet({ user, onLogout }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [vahanBusy, setVahanBusy] = useState(null); // truck id being synced from VAHAN
   const [gmailOk, setGmailOk] = useState(null); // null = unknown (don't nag until we know)
-  const [recomputeBusy, setRecomputeBusy] = useState(false);
 
   useEffect(() => {
     if (user.role === "owner") getTransports().then((t) => { setTransports(t); if (!tid && t[0]) setTid(t[0].id); }).catch(() => {});
@@ -976,17 +1044,6 @@ function OwnerFleet({ user, onLogout }) {
     try { await syncTruckVahan(truck.id); await refresh(); }
     catch (e) { Alert.alert("VAHAN sync failed", String(e.message || e)); await refresh(); }
     finally { setVahanBusy(null); }
-  }
-  function recomputeSettle() {
-    Alert.alert("Recompute settlements?", "Re-applies every saved bank payment advice to the current deliveries. Use this after re-importing corrected freight statements. No PDFs are re-uploaded.", [
-      { text: "Cancel", style: "cancel" },
-      { text: "Recompute", onPress: async () => {
-        setRecomputeBusy(true);
-        try { const r = await recomputeSettlements(tid); await refresh(); Alert.alert("Done", `Recomputed ${r.applied} advice(s). Received now ${rupee(r.totalReceived || 0)}.`); }
-        catch (e) { Alert.alert("Recompute failed", String(e.message || e)); }
-        finally { setRecomputeBusy(false); }
-      } },
-    ]);
   }
   async function undoUpload(u) {
     if (u.reverted) return;
@@ -1135,6 +1192,8 @@ function OwnerFleet({ user, onLogout }) {
               </View>
             )}
 
+            {tab === "ttStatus" && <TTStatusSection transportId={tid} transportName={activeTransport?.name} />}
+
             {tab === "loads" && (
               <View style={{ marginTop: S.md }}>
                 <SyncBar transportId={tid} page="loads" onDone={refresh} label="Sync from Gmail" />
@@ -1210,13 +1269,6 @@ function OwnerFleet({ user, onLogout }) {
               <View style={{ marginTop: S.md }}>
                 <Text style={[s.rowMeta, { marginBottom: 10 }]}>Deliveries are grouped by Shipment No. When a shipment drops at several pumps, diesel is given for the farthest pump only (longest RTKM ÷ tanker avg).</Text>
                 <SyncBar transportId={tid} page="ledger" onDone={refresh} label="Sync from Gmail" />
-                {user.role === "owner" && (
-                  <TouchableOpacity onPress={recomputeSettle} disabled={recomputeBusy} activeOpacity={0.85}
-                    style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "rgba(15,23,42,0.05)", borderRadius: 10, paddingVertical: 10, marginBottom: 10, opacity: recomputeBusy ? 0.6 : 1 }}>
-                    {recomputeBusy ? <ActivityIndicator size="small" color={C.sub} /> : <MaterialCommunityIcons name="calculator-variant" size={17} color={C.sub} />}
-                    <Text style={{ color: C.sub, fontWeight: "700", fontSize: 13.5 }}>{recomputeBusy ? "Recomputing…" : "Recompute settlements"}</Text>
-                  </TouchableOpacity>
-                )}
                 <ReconCard summary={ledger.summary} />
                 <View style={[s.tiles]}>
                   <Tile label="Freight charged" value={rupee(ledger.summary?.totalFreight)} icon="cash-multiple" tone="indigo" />
