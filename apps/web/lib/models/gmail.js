@@ -13,6 +13,9 @@ const GmailConnectionSchema = new mongoose.Schema(
     senders: { type: [String], default: () => ["nayaraenergy.com", "icici.bank.in"] },
     connectedAt: { type: Date, default: () => new Date() },
     lastScanAt: { type: Date, default: null },
+    // Set true when Google rejects the refresh token (expired/revoked) so the app can show a
+    // "Reconnect Gmail" prompt. Cleared on a successful reconnect / token refresh.
+    needsReauth: { type: Boolean, default: false },
   },
   { timestamps: true }
 );
@@ -27,6 +30,7 @@ export function toGmail(doc) {
     senders: o.senders || [],
     connectedAt: o.connectedAt,
     lastScanAt: o.lastScanAt,
+    needsReauth: !!o.needsReauth,
   };
 }
 

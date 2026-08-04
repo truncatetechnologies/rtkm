@@ -118,10 +118,24 @@ export default function SettingsPage() {
 
             {connected ? (
               <Box sx={{ mt: 2 }}>
-                <Box sx={{ borderRadius: 3, bgcolor: "rgba(16,185,129,0.08)", px: 2, py: 1.5, fontSize: 14, color: "success.main" }}>
-                  Connected as <b>{status.email || "your account"}</b>
-                  {status.lastScanAt ? ` · last scan ${new Date(status.lastScanAt).toLocaleString("en-IN")}` : ""}
-                </Box>
+                {status.needsReauth ? (
+                  <Box sx={{ borderRadius: 3, border: "1px solid", borderColor: "rgba(245,158,11,0.4)", bgcolor: "rgba(245,158,11,0.10)", px: 2, py: 1.5 }}>
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 1, fontSize: 14, fontWeight: 700, color: "#b45309" }}>
+                      <AlertTriangle size={18} /> Gmail access expired — reconnect to resume importing
+                    </Box>
+                    <Typography sx={{ mt: 0.5, fontSize: 13, color: "#92400e" }}>
+                      Google stopped accepting the saved login for <b>{status.email || "your account"}</b> (usually the access expired). New invoices won’t import until you reconnect. Your data is safe.
+                    </Typography>
+                    <Box sx={{ mt: 1.25 }}>
+                      <Button Icon={Plug} onClick={connect}>Reconnect Gmail</Button>
+                    </Box>
+                  </Box>
+                ) : (
+                  <Box sx={{ borderRadius: 3, bgcolor: "rgba(16,185,129,0.08)", px: 2, py: 1.5, fontSize: 14, color: "success.main" }}>
+                    Connected as <b>{status.email || "your account"}</b>
+                    {status.lastScanAt ? ` · last scan ${new Date(status.lastScanAt).toLocaleString("en-IN")}` : ""}
+                  </Box>
+                )}
                 {/* Bulk import: scan the inbox and auto-file every statement at once */}
                 <Box sx={{ mt: 2, borderRadius: 3, border: "1px solid", borderColor: "rgba(79,70,229,0.18)", bgcolor: "rgba(79,70,229,0.04)", p: 2 }}>
                   <Typography sx={{ fontSize: 15, fontWeight: 700, color: "text.primary", display: "flex", alignItems: "center", gap: 0.75 }}>
@@ -172,6 +186,7 @@ export default function SettingsPage() {
                     <Button Icon={UploadCloud} onClick={importAll} disabled={importing}>
                       {importing ? (progress ? `Importing ${progress.done}/${progress.total}…` : "Scanning inbox…") : "Import all now"}
                     </Button>
+                    <Button variant="secondary" Icon={Plug} onClick={connect} disabled={importing}>Reconnect</Button>
                     <Button variant="secondary" Icon={Link2Off} onClick={disconnect} disabled={busy || importing}>Disconnect</Button>
                   </Box>
                   {importing && (

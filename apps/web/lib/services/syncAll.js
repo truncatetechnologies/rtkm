@@ -1,8 +1,7 @@
 import { dbConnect } from "@/lib/mongoose";
 import { GmailConnection } from "@/lib/models";
-import { accessTokenFromRefresh, listMessageIds, getMessagePdfParts, getAttachment } from "@/lib/google/gmail";
-import { decryptSecret } from "@/lib/crypto";
-import { cleanSender, buildQuery, autoFileBuffer, tallyResults } from "@/lib/services/gmailImport";
+import { listMessageIds, getMessagePdfParts, getAttachment } from "@/lib/google/gmail";
+import { cleanSender, buildQuery, autoFileBuffer, tallyResults, DEFAULT_SENDERS, getConnToken } from "@/lib/services/gmailImport";
 import { syncDeliveryConfirmations } from "@/lib/services/deliveryConfirmation";
 import { syncGateIns } from "@/lib/services/gateIn";
 import { syncDocExpiry } from "@/lib/services/vehicleAlert";
@@ -37,8 +36,11 @@ async function gmailPdfSync({ scope, days, maxMessages = 40 }) {
   const conn = await GmailConnection.findOne({ transportId: scope.transportId });
   if (!conn?.refreshTokenEnc) return { skipped: true, reason: "Gmail not connected" };
 
-  const token = await accessTokenFromRefresh(decryptSecret(conn.refreshTokenEnc));
-  const senders = (conn.senders || []).map(cleanSender).filter(Boolean);
+  const token = await getConnToken(conn); // flags needsReauth if the token is dead
+  // Target trusted senders (oil company + bank); fall back to the built-in defaults when none saved,
+  // so a Nayara invoice is always matched instead of being lost in a broad all-PDF scan.
+  let senders = (conn.senders || []).map(cleanSender).filter(Boolean);
+  if (!senders.length) senders = DEFAULT_SENDERS;
   const ids = (await listMessageIds(token, buildQuery({ senders, days }))).slice(0, maxMessages);
 
   const results = [];
@@ -86,9 +88,33 @@ export async function runSync({ scope, kinds = [], days = 7 }) {
   if (alerts) bits.push(`${alerts} alert${alerts === 1 ? "" : "s"}`);
 
   const notConnected = detail.gmail?.skipped || detail.deliveries?.error;
-  const message = notConnected && !total
-    ? "Gmail isn’t connected — connect it to import automatically."
-    : total ? `Added ${bits.join(", ")}.` : "Nothing new found.";
+  let message;
+  if (errors.gmail && !total) {
+    // The Gmail call threw (expired/revoked token, API error) — surface it instead of pretending
+    // nothing matched. A stale refresh token is the usual culprit → reconnect fixes it.
+    message = `Couldn’t read Gmail — ${errors.gmail}. Reconnect in Settings → Gmail if this keeps happening.`;
+  } else if (notConnected && !total) {
+    message = "Gmail isn’t connected — connect it to import automatically.";
+  } else if (total) {
+    message = `Added ${bits.join(", ")}.`;
+  } else {
+    // Nothing NEW imported — but say WHY when we did scan PDFs, so "nothing new" isn't a dead end.
+    // (Common: Nayara "Digitally Signed Invoice" PDFs that pdf-parse can't read → "couldn't read".)
+    const g = detail.gmail || {}, c = g.counts || {};
+    const why = [];
+    if (c.duplicates) why.push(`${c.duplicates} already imported`);
+    if (c.unrecognised) why.push(`${c.unrecognised} couldn’t be read (upload manually)`);
+    if (c.skipped) why.push(`${c.skipped} outside this period`);
+    if (c.failed) why.push(`${c.failed} failed`);
+    if (g.scanned && why.length) {
+      message = `Scanned ${g.scanned} PDF${g.scanned === 1 ? "" : "s"} — ${why.join(", ")}. Nothing new to add.`;
+    } else if (g.scanned) {
+      message = `Scanned ${g.scanned} PDF${g.scanned === 1 ? "" : "s"} — nothing new to add.`;
+    } else {
+      // Zero PDFs matched: either the period is too narrow or the trusted-sender filter excluded them.
+      message = "No new PDFs matched this period. Widen the period, or check Settings → Gmail → Trusted senders.";
+    }
+  }
 
   return { total, message, detail, errors: Object.keys(errors).length ? errors : undefined };
 }

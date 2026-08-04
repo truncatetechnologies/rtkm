@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
 import { dbConnect } from "@/lib/mongoose";
 import { GmailConnection } from "@/lib/models";
-import { accessTokenFromRefresh, listPdfAttachments } from "@/lib/google/gmail";
-import { decryptSecret } from "@/lib/crypto";
+import { listPdfAttachments } from "@/lib/google/gmail";
 import { createNotification } from "@/lib/services/notifications";
-import { buildQuery, cleanSender, DEFAULT_SENDERS } from "@/lib/services/gmailImport";
+import { buildQuery, cleanSender, DEFAULT_SENDERS, getConnToken } from "@/lib/services/gmailImport";
 import { syncGateIns } from "@/lib/services/gateIn";
 import { syncDocExpiry } from "@/lib/services/vehicleAlert";
 import { syncDeliveryConfirmations } from "@/lib/services/deliveryConfirmation";
@@ -42,7 +41,7 @@ async function run(request) {
       let senders = (conn.senders || []).map(cleanSender).filter(Boolean);
       if (!senders.length) senders = DEFAULT_SENDERS;
       {
-        const token = await accessTokenFromRefresh(decryptSecret(conn.refreshTokenEnc));
+        const token = await getConnToken(conn); // flags needsReauth if the token is dead
         const messages = await listPdfAttachments(token, buildQuery({ senders, days: since }));
         for (const m of messages) {
           const n = await createNotification({

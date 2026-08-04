@@ -4,6 +4,8 @@ import { parseInvoice } from "@/lib/pdf/parsers";
 import { detectFastagKind } from "@/lib/pdf/fastag";
 import { processLedgerPdf } from "@/lib/services/ledger";
 import { importFastagPdf } from "@/lib/services/fastag";
+import { accessTokenFromRefresh, isAuthError } from "@/lib/google/gmail";
+import { decryptSecret } from "@/lib/crypto";
 
 // Shared helpers for Gmail bulk import (used by scan-ids + import-message + import-all).
 
@@ -16,6 +18,21 @@ export const DEFAULT_SENDERS = ["nayaraenergy.com", "icici.bank.in"];
 // → bare domain (matches every address there); a full address is kept as-is.
 export function cleanSender(s) {
   return String(s || "").trim().replace(/^from:/i, "").replace(/^@/, "").trim();
+}
+
+// Get a fresh access token for a connection, tracking auth health so the UI can prompt a reconnect.
+// On an auth failure (expired/revoked refresh token) it flags `needsReauth` on the connection and
+// rethrows; on success it clears a previously-set flag (the owner reconnected). Every background
+// scan (cron, in-app check, manual sync) goes through here so the "needs reconnect" state is accurate.
+export async function getConnToken(conn) {
+  try {
+    const token = await accessTokenFromRefresh(decryptSecret(conn.refreshTokenEnc));
+    if (conn.needsReauth) { conn.needsReauth = false; await conn.save(); } // recovered
+    return token;
+  } catch (e) {
+    if (isAuthError(e) && !conn.needsReauth) { conn.needsReauth = true; await conn.save(); }
+    throw e;
+  }
 }
 
 // Format a date string (ISO / YYYY-MM-DD) to Gmail's `YYYY/MM/DD`, optionally shifting N days.

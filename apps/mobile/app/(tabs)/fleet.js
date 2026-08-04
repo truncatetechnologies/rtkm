@@ -116,7 +116,8 @@ function OnboardTransportCard({ onCreated }) {
 }
 
 // Nags until Gmail is connected — without it nothing imports automatically.
-function GmailStrip({ transportId, onConnected }) {
+// `reauth` = connected but Google rejected the saved login (expired/revoked) → prompt to reconnect.
+function GmailStrip({ transportId, onConnected, reauth = false }) {
   const [connecting, setConnecting] = useState(false);
   async function connect() {
     setConnecting(true);
@@ -132,13 +133,13 @@ function GmailStrip({ transportId, onConnected }) {
     <View style={{ flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "rgba(245,158,11,0.12)", borderWidth: 1, borderColor: "rgba(245,158,11,0.35)", borderRadius: R.lg, padding: 12, marginBottom: 10 }}>
       <MaterialCommunityIcons name="email-alert-outline" size={22} color="#b45309" />
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={{ fontSize: 14, fontWeight: "800", color: "#92400e" }}>Gmail not connected</Text>
-        <Text style={{ fontSize: 12, color: "#92400e" }}>Freight statements, invoices and alerts won't import automatically.</Text>
+        <Text style={{ fontSize: 14, fontWeight: "800", color: "#92400e" }}>{reauth ? "Gmail access expired" : "Gmail not connected"}</Text>
+        <Text style={{ fontSize: 12, color: "#92400e" }}>{reauth ? "New invoices won't import until you reconnect. Your data is safe." : "Freight statements, invoices and alerts won't import automatically."}</Text>
       </View>
       <TouchableOpacity onPress={connect} disabled={connecting} activeOpacity={0.85}
         style={{ flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "#4F46E5", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, opacity: connecting ? 0.6 : 1 }}>
         {connecting ? <ActivityIndicator size="small" color="#fff" /> : <MaterialCommunityIcons name="gmail" size={15} color="#fff" />}
-        <Text style={{ color: "#fff", fontWeight: "700", fontSize: 13 }}>Connect</Text>
+        <Text style={{ color: "#fff", fontWeight: "700", fontSize: 13 }}>{reauth ? "Reconnect" : "Connect"}</Text>
       </TouchableOpacity>
     </View>
   );
@@ -912,6 +913,7 @@ function OwnerFleet({ user, onLogout }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [vahanBusy, setVahanBusy] = useState(null); // truck id being synced from VAHAN
   const [gmailOk, setGmailOk] = useState(null); // null = unknown (don't nag until we know)
+  const [gmailReauth, setGmailReauth] = useState(false); // connected but token expired → reconnect
 
   useEffect(() => {
     if (user.role === "owner") getTransports().then((t) => { setTransports(t); if (!tid && t[0]) setTid(t[0].id); }).catch(() => {});
@@ -1031,7 +1033,7 @@ function OwnerFleet({ user, onLogout }) {
   }
   async function refreshGmail() {
     if (!tid) return;
-    try { const g = await gmailStatus(tid); setGmailOk(!!g?.connected); }
+    try { const g = await gmailStatus(tid); setGmailOk(!!g?.connected); setGmailReauth(!!g?.needsReauth); }
     catch { setGmailOk(null); } // couldn't tell — stay quiet rather than nag wrongly
   }
   async function onTransportCreated(t) {
@@ -1110,6 +1112,7 @@ function OwnerFleet({ user, onLogout }) {
             {tab === "home" && (
               <>
                 {gmailOk === false && <GmailStrip transportId={tid} onConnected={refreshGmail} />}
+                {gmailOk && gmailReauth && <GmailStrip transportId={tid} onConnected={refreshGmail} reauth />}
                 <SyncBar transportId={tid} page="overview" onDone={refresh} label="Sync everything" />
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingTop: S.md }}>
                   {SPEND_RANGES.map((p) => (
@@ -2390,9 +2393,17 @@ function GmailCard({ transportId }) {
         </>
       ) : (
         <>
+          {status.needsReauth && (
+            <View style={{ backgroundColor: C.amberLight, borderRadius: R.md, padding: 12, marginBottom: 10 }}>
+              <Text style={{ color: "#92400e", fontWeight: "800", fontSize: 13.5 }}>⚠ Gmail access expired</Text>
+              <Text style={{ color: "#92400e", fontSize: 12.5, marginTop: 2 }}>Google stopped accepting the saved login — new invoices won’t import until you reconnect. Your data is safe.</Text>
+              <AppButton title={connecting ? "Opening Google…" : "Reconnect Gmail"} icon="google" onPress={connect} loading={connecting} style={{ marginTop: 8 }} />
+            </View>
+          )}
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
             <Text style={[s.fieldHint, { flex: 1 }]}>Connected as {status.email || "your account"}. Auto-files invoices, freight statements, payments &amp; FASTag. Already-imported mails are skipped.</Text>
-            <TouchableOpacity onPress={disconnect}><Text style={{ color: C.red, fontWeight: "700", fontSize: 12.5, marginLeft: 8 }}>Disconnect</Text></TouchableOpacity>
+            <TouchableOpacity onPress={connect}><Text style={{ color: C.blue, fontWeight: "700", fontSize: 12.5, marginLeft: 8 }}>Reconnect</Text></TouchableOpacity>
+            <TouchableOpacity onPress={disconnect}><Text style={{ color: C.red, fontWeight: "700", fontSize: 12.5, marginLeft: 12 }}>Disconnect</Text></TouchableOpacity>
           </View>
           <Text style={[s.section, { marginTop: 10 }]}>Trusted senders (alerts & import)</Text>
           <View style={[s.inputWrap, { marginBottom: 0 }]}>

@@ -51,6 +51,7 @@ export async function GET(request) {
         email,
         refreshTokenEnc: encryptSecret(tokens.refresh_token),
         connectedAt: new Date(),
+        needsReauth: false, // fresh token — clear any stale "reconnect needed" flag
         // Seed trusted senders on first connect only — never overwrite an owner's saved list.
         $setOnInsert: { senders: DEFAULT_SENDERS },
       },

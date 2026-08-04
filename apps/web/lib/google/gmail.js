@@ -36,6 +36,16 @@ export async function accessTokenFromRefresh(refreshToken) {
   return token;
 }
 
+// True when an error means the Gmail grant is dead (expired/revoked refresh token, bad token) — i.e.
+// the owner must RECONNECT. Google returns "invalid_grant" for an expired refresh token (the usual
+// cause: an OAuth app still in "Testing" mode expires refresh tokens after 7 days).
+export function isAuthError(err) {
+  const s = String(err?.message || err || "").toLowerCase();
+  return s.includes("invalid_grant") || s.includes("invalid_token") ||
+    s.includes("token has been expired or revoked") || s.includes("unauthorized") ||
+    s.includes("gmail api 401") || s.includes("gmail api 403");
+}
+
 export async function getUserEmail(accessToken) {
   const r = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
     headers: { Authorization: `Bearer ${accessToken}` },

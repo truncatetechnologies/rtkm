@@ -2,10 +2,9 @@ import { NextResponse } from "next/server";
 import { dbConnect } from "@/lib/mongoose";
 import { GmailConnection } from "@/lib/models";
 import { resolveScope } from "@/lib/api/scope";
-import { accessTokenFromRefresh, listPdfAttachments } from "@/lib/google/gmail";
-import { decryptSecret } from "@/lib/crypto";
+import { listPdfAttachments } from "@/lib/google/gmail";
 import { createNotification } from "@/lib/services/notifications";
-import { buildQuery, cleanSender, DEFAULT_SENDERS } from "@/lib/services/gmailImport";
+import { buildQuery, cleanSender, DEFAULT_SENDERS, getConnToken } from "@/lib/services/gmailImport";
 
 // POST /api/notifications/check { transportId } — scan the connected Gmail for new invoice/PDF
 // attachments and raise a notification for each one not seen before (deduped by message+attachment).
@@ -20,7 +19,7 @@ export async function POST(request) {
   if (!conn?.refreshTokenEnc) return NextResponse.json({ created: 0, connected: false });
 
   try {
-    const token = await accessTokenFromRefresh(decryptSecret(conn.refreshTokenEnc));
+    const token = await getConnToken(conn); // flags needsReauth if the token is dead
     // Only look at mail since we last scanned (first run: last 14 days) to keep it light.
     const since = conn.lastScanAt ? Math.max(1, Math.ceil((Date.now() - new Date(conn.lastScanAt).getTime()) / 86400000)) : 14;
     // Only alert for TRUSTED senders (oil company / bank) — never random inbox PDFs (Groww, etc.).
