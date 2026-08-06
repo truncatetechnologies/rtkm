@@ -8,15 +8,27 @@ name: Gmail depot-mail scan
 #   APP_URL      = https://<your-app>.vercel.app     (no trailing slash)
 #   CRON_SECRET  = same value as the CRON_SECRET env var in Vercel
 # Until both are set, each run no-ops cleanly (no failure noise).
+#
+# Note on reliability: GitHub's free hosted runners sometimes fail to start ("job was not
+# acquired by Runner") — this is GitHub infra, not the app. Missed runs are harmless: the scan
+# window is derived from lastScanAt, so the next successful run covers the whole gap (no mail is
+# lost, it just scans less often). We schedule on OFFSET minutes (7/22/37/52) instead of 0/15/30/45
+# to dodge the top-of-quarter-hour stampede when acquisition failures spike.
 
 on:
   schedule:
-    - cron: "*/15 * * * *"   # every 15 minutes (GitHub Actions minimum is 5)
-  workflow_dispatch: {}        # lets you run it manually from the Actions tab
+    - cron: "7,22,37,52 * * * *"   # ~every 15 min, offset to avoid the congested :00/:15/:30/:45 marks
+  workflow_dispatch: {}            # lets you run it manually from the Actions tab
+
+# Never let a stuck/slow run stack on top of the next scheduled one.
+concurrency:
+  group: gmail-cron
+  cancel-in-progress: false
 
 jobs:
   ping:
     runs-on: ubuntu-latest
+    timeout-minutes: 5             # once running, bail fast instead of hanging
     steps:
       - name: Trigger Gmail scan
         env:
@@ -27,7 +39,8 @@ jobs:
             echo "APP_URL / CRON_SECRET not set yet — skipping."
             exit 0
           fi
+          # Retry the call itself a few times so a cold Vercel function / brief 5xx doesn't fail the run.
           curl -fsS -X POST "$APP_URL/api/cron/check-gmail" \
             -H "Authorization: Bearer $CRON_SECRET" \
-            --max-time 60
+            --max-time 90 --retry 3 --retry-all-errors --retry-delay 5
           echo "Scan triggered."
