@@ -128,7 +128,7 @@ export default function Ledger() {
       <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "repeat(2,1fr)", lg: "repeat(6,1fr)" } }}>
         <Tile label="Freight charged" value={s.totalFreight || 0} format="rupee" Icon={IndianRupee} tone="indigo" delay={0} />
         <Tile label="Received in bank" value={s.totalReceived || 0} format="rupee" Icon={Wallet} tone="green" delay={60} />
-        <Tile label="Pending" value={(s.pendingFreight || 0) === 0 && (s.pendingUnrated || 0) > 0 ? "Not rated" : (s.pendingFreight || 0)} format="rupee" Icon={Clock} tone="amber" delay={120} />
+        <Tile label="Pending" value={(s.pendingFreight || 0) === 0 && (s.pendingUnrated || 0) > 0 ? `${s.pending} loads` : (s.pendingFreight || 0)} format="rupee" Icon={Clock} tone="amber" delay={120} />
         <Tile label="Shortage cut (Nayara)" value={s.totalDeduction || 0} format="rupee" Icon={TrendingDown} tone="rose" delay={180} />
         <Tile label="Diesel (planned)" value={`${Math.round(s.totalOil || 0)} L`} Icon={Fuel} tone="blue" delay={240} />
         <Tile label="Diesel (extra)" value={`${Math.round(totalExtra)} L`} Icon={Fuel} tone="rose" delay={300} />
@@ -225,7 +225,7 @@ function ReconciliationCard({ s }) {
             {ok
               ? `Bank has settled every delivery.`
               : unknownAmount
-                ? `${settled}/${total} settled · ${pending} pending — freight not rated yet. Upload the Statement of Freight to value them.`
+                ? `${settled}/${total} settled · ${pending} pending. Upload the Statement of Freight to see the ₹ amount.`
                 : `Freight ${total}, bank settled ${settled} · ${settled}/${total} settled · ${pending} pending.`}
           </Typography>
         </Box>
@@ -234,8 +234,8 @@ function ReconciliationCard({ s }) {
           <Typography sx={{ fontSize: 9.5, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.5, opacity: 0.85, lineHeight: 1 }}>
             {ok ? "Received" : "Still to receive"}
           </Typography>
-          <Typography sx={{ fontSize: { xs: unknownAmount ? 15 : 20, md: unknownAmount ? 17 : 24 }, fontWeight: 800, lineHeight: 1.1 }}>
-            {ok ? rupee(received) : unknownAmount ? "Not rated yet" : rupee(pendingFreight)}
+          <Typography sx={{ fontSize: { xs: unknownAmount ? 16 : 20, md: unknownAmount ? 18 : 24 }, fontWeight: 800, lineHeight: 1.1 }}>
+            {ok ? rupee(received) : unknownAmount ? `${pending} loads` : rupee(pendingFreight)}
           </Typography>
         </Box>
       </Box>

@@ -20,13 +20,18 @@ export function parseDeliveryConfirmation(subject, text) {
   const shipMatch = all.match(/shipment\s*(?:number)?\s*(\d{6,})/i);
   const shipmentNo = shipMatch ? shipMatch[1] : "";
   const flat = all.replace(/\s+/g, " ");
-  // Row tail: <reg> … <dd.mm.yyyy> <invoiceNo(10)> <loaded> <delivered> <shortage>
-  const re = /([A-Z]{2}\s?\d{1,2}\s?[A-Z]{1,3}\s?\d{3,4})[\s\S]*?(\d{2}\.\d{2}\.\d{4})\s+(\d{10})\s+(\d+)\s+(\d+)\s+(\d+)/g;
+  const n = (s) => Number(String(s || "").replace(/,/g, "")) || 0; // qtys may be comma-grouped (10,000)
+  // Row tail: <reg> … <dd.mm.yyyy> <invoiceNo(10)> <loaded> <delivered> <shortage>.
+  // The gap is "tempered" — it can't cross into the NEXT vehicle's row, so a vehicle can only be paired
+  // with its OWN date/invoice/shortage (finance-safe: an unreadable row is skipped, never mis-paired).
+  // Quantities allow commas so a "10,000" doesn't break the row and shift the next one onto this vehicle.
+  const REG = "[A-Z]{2}\\s?\\d{1,2}\\s?[A-Z]{1,3}\\s?\\d{3,4}";
+  const re = new RegExp(`(${REG})(?:(?!${REG})[\\s\\S])*?(\\d{2}\\.\\d{2}\\.\\d{4})\\s+(\\d{10})\\s+([\\d,]+)\\s+([\\d,]+)\\s+([\\d,]+)`, "g");
   const rows = [];
   for (const m of flat.matchAll(re)) {
     rows.push({
       vehicle: m[1].replace(/\s/g, "").toUpperCase(), invoiceDate: m[2], invoiceNo: m[3],
-      loaded: +m[4], delivered: +m[5], shortage: +m[6], shipmentNo,
+      loaded: n(m[4]), delivered: n(m[5]), shortage: n(m[6]), shipmentNo,
     });
   }
   return rows.length ? { company, shipmentNo, rows } : null;

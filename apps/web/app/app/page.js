@@ -146,6 +146,8 @@ function OwnerOverview({ activeId, company = "all" }) {
   const collectionPct = L.totalFreight ? (L.totalReceived / L.totalFreight) * 100 : 0;
   const invoiceDonePct = L.loads ? ((L.loads - L.pendingInvoice) / L.loads) * 100 : (L.loads === 0 ? 100 : 0);
   const allSettled = L.loads > 0 && L.pending === 0;
+  // Pending deliveries exist but none are rated yet → ₹ unknown until the Statement of Freight is uploaded.
+  const unrated = !allSettled && (L.pendingFreight || 0) === 0 && (L.pendingUnrated || 0) > 0;
 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 3 }}>
@@ -157,8 +159,9 @@ function OwnerOverview({ activeId, company = "all" }) {
       {/* First eye — money you're chasing today */}
       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(3,1fr)" }, gap: 2 }}>
         <RingStat tone={allSettled ? "green" : "amber"} percent={settledPct} delay={0}
-          value={rupee(L.pendingFreight)} label={allSettled ? "All settled — nothing pending" : "Settlement pending"}
-          sub={`${L.settled}/${L.loads} deliveries settled by bank`} />
+          value={unrated ? `${L.pending} loads` : rupee(L.pendingFreight)}
+          label={allSettled ? "All settled — nothing pending" : "Settlement pending"}
+          sub={unrated ? `Upload the Statement of Freight to see the ₹ amount` : `${L.settled}/${L.loads} deliveries settled by bank`} />
         <RingStat tone="green" percent={collectionPct} delay={80}
           value={rupee(L.totalReceived)} label="Received in bank"
           sub={`of ${rupee(L.totalFreight)} freight charged`} />

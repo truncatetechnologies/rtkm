@@ -41,24 +41,50 @@ export async function lookupPumps(transportId, codes) {
 //  - master has no RTKM yet  -> set it (auto-fill).
 //  - master RTKM differs     -> raise a pending change request for an admin to approve.
 // `rows` = [{ cmsCode, rtkm, invoiceNumber }]. Best-effort; never throws into the caller.
+// For now every transporter loads from Kanpur Nayara, so all master reconciliation is anchored to
+// that depot: a code in several depots resolves to the Kanpur-Nayara pump (instead of being skipped),
+// and a code missing from the master raises a NEW-PUMP approval to add it under Kanpur Nayara.
+// So the admin approvals list carries BOTH "change RTKM" and "add new pump" items.
+// (Proper multi-depot keying comes later — see the depot feature.)
+const DEFAULT_DEPOT = "kanpur-nayara";
+
 export async function reconcileRtkm({ transportId, ownerId, source, rows }) {
   try {
     const clean = (rows || []).filter((r) => r.cmsCode && Number(r.rtkm) > 0);
     if (!clean.length) return;
     const codes = [...new Set(clean.map((r) => String(r.cmsCode).trim()))];
     const pumps = await Pump.find({ cmsCode: { $in: codes }, status: { $ne: "rejected" } });
-    // A cmsCode can exist in several depots with DIFFERENT RTKM — only reconcile codes that map
-    // to exactly one master pump, so we never overwrite the wrong depot's value.
+    // Resolve each code to ONE master pump, preferring the Kanpur-Nayara depot when a code exists in
+    // several depots — so ambiguous codes reconcile instead of being dropped.
     const byCode = new Map();
-    pumps.forEach((p) => { const k = p.cmsCode; byCode.set(k, byCode.has(k) ? null : p); });
+    pumps.forEach((p) => {
+      const cur = byCode.get(p.cmsCode);
+      if (!cur || (p.depot === DEFAULT_DEPOT && cur.depot !== DEFAULT_DEPOT)) byCode.set(p.cmsCode, p);
+    });
     const seen = new Set();
     for (const r of clean) {
       const code = String(r.cmsCode).trim();
       if (seen.has(code)) continue; // one decision per pump per upload
       seen.add(code);
-      const pump = byCode.get(code);
-      if (!pump) continue; // not found, or ambiguous across depots → skip
       const proposed = Math.round(Number(r.rtkm));
+      const pump = byCode.get(code);
+      if (!pump) {
+        // Not in the master at all → raise a NEW-PUMP approval (admin adds it under Kanpur Nayara).
+        const dup = await RtkmRequest.findOne({ cmsCode: code, pumpId: null, status: "pending" });
+        if (!dup) {
+          const created = await RtkmRequest.create({
+            pumpId: null, depot: DEFAULT_DEPOT, cmsCode: code, roName: r.roName || code,
+            currentRtkm: 0, proposedRtkm: proposed, source: source || "",
+            invoiceNumber: r.invoiceNumber || "", transportId, ownerId, status: "pending",
+          });
+          await notifyAdmins({
+            type: "approval", title: "New pump — RTKM approval needed",
+            body: `${r.roName || code} (${code}): add ${proposed} km`,
+            link: "/admin/approvals", dedupeKey: `rtkm-${created._id}`,
+          });
+        }
+        continue;
+      }
       const current = Math.round(pump.rtkm || 0);
       if (!current) {
         pump.rtkm = proposed;

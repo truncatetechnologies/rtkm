@@ -4,10 +4,11 @@ import mongoose from "mongoose";
 // current master value. An admin approves (updates master Pump.rtkm) or rejects.
 const RtkmRequestSchema = new mongoose.Schema(
   {
-    pumpId: { type: mongoose.Schema.Types.ObjectId, ref: "Pump", default: null },
+    pumpId: { type: mongoose.Schema.Types.ObjectId, ref: "Pump", default: null }, // null = new pump to add
+    depot: { type: String, default: "" },        // depot to create the pump under (new-pump requests)
     cmsCode: { type: String, default: "", index: true },
     roName: { type: String, default: "" },
-    currentRtkm: { type: Number, default: 0 },   // master value at request time
+    currentRtkm: { type: Number, default: 0 },   // master value at request time (0 for a new pump)
     proposedRtkm: { type: Number, default: 0 },  // value seen in the PDF
     source: { type: String, default: "" },       // "invoice" | "freight"
     invoiceNumber: { type: String, default: "" },
@@ -27,6 +28,8 @@ export function toRtkmRequest(doc) {
   const o = doc.toObject ? doc.toObject() : doc;
   return {
     id: String(o._id),
+    isNew: !o.pumpId,            // no master pump yet → this request ADDS one
+    depot: o.depot || "",
     cmsCode: o.cmsCode || "",
     roName: o.roName || "",
     currentRtkm: o.currentRtkm || 0,

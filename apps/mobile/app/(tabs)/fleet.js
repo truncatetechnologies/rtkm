@@ -375,16 +375,27 @@ function AdminFleet({ user, onLogout }) {
               ? <EmptyState icon="check-all" text="No pending approvals. RTKM change requests from transporters will appear here." />
               : requests.map((r) => (
                 <Card key={r.id} style={{ marginBottom: S.md }}>
-                  <Text style={{ fontSize: 15, fontWeight: "800", color: C.ink }}>{r.roName || r.cmsCode}</Text>
-                  <Text style={{ fontSize: 12.5, color: C.sub, marginTop: 2 }}>{r.cmsCode}{r.invoiceNumber ? ` · inv ${r.invoiceNumber}` : ""}{r.source ? ` · ${r.source}` : ""}</Text>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    <Text style={{ fontSize: 15, fontWeight: "800", color: C.ink, flexShrink: 1 }} numberOfLines={1}>{r.roName || r.cmsCode}</Text>
+                    <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: r.isNew ? "rgba(5,150,105,0.14)" : "rgba(217,119,6,0.16)" }}>
+                      <Text style={{ fontSize: 10, fontWeight: "900", color: r.isNew ? "#047857" : "#b45309" }}>{r.isNew ? "NEW PUMP" : "RTKM CHANGE"}</Text>
+                    </View>
+                  </View>
+                  <Text style={{ fontSize: 12.5, color: C.sub, marginTop: 2 }}>{r.cmsCode}{r.isNew ? " · not in master" : ""}{r.invoiceNumber ? ` · inv ${r.invoiceNumber}` : ""}{r.source ? ` · ${r.source}` : ""}</Text>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8 }}>
-                    <Text style={{ fontSize: 22, fontWeight: "900", color: C.ink }}>{r.currentRtkm}</Text>
-                    <MaterialCommunityIcons name="arrow-right" size={18} color={C.faint} />
-                    <Text style={{ fontSize: 22, fontWeight: "900", color: C.green }}>{r.proposedRtkm}</Text>
-                    <Text style={{ fontSize: 13, color: C.sub }}>km</Text>
+                    {r.isNew ? (
+                      <Text style={{ fontSize: 22, fontWeight: "900", color: C.green }}>Add {r.proposedRtkm} <Text style={{ fontSize: 13, color: C.sub }}>km</Text></Text>
+                    ) : (
+                      <>
+                        <Text style={{ fontSize: 22, fontWeight: "900", color: C.ink }}>{r.currentRtkm}</Text>
+                        <MaterialCommunityIcons name="arrow-right" size={18} color={C.faint} />
+                        <Text style={{ fontSize: 22, fontWeight: "900", color: C.green }}>{r.proposedRtkm}</Text>
+                        <Text style={{ fontSize: 13, color: C.sub }}>km</Text>
+                      </>
+                    )}
                   </View>
                   <View style={{ flexDirection: "row", gap: 10, marginTop: 12 }}>
-                    <AppButton title="Approve" icon="check" onPress={() => decide(r.id, "approve")} loading={busyId === r.id} style={{ flex: 1 }} />
+                    <AppButton title={r.isNew ? "Add pump" : "Approve"} icon="check" onPress={() => decide(r.id, "approve")} loading={busyId === r.id} style={{ flex: 1 }} />
                     <TouchableOpacity onPress={() => decide(r.id, "reject")} disabled={busyId === r.id}
                       style={{ flex: 1, alignItems: "center", justifyContent: "center", borderRadius: R.md, borderWidth: 1, borderColor: "#fecdd3", backgroundColor: "#fff1f2" }}>
                       <Text style={{ color: "#e11d48", fontWeight: "800" }}>Reject</Text>
@@ -1315,9 +1326,9 @@ function OwnerFleet({ user, onLogout }) {
                   return (
                     <View style={{ marginTop: S.lg, gap: 10 }}>
                       <RingStatRN colors={allSettled ? ["#0d9488", "#047857"] : ["#f59e0b", "#b45309"]} percent={settledPct}
-                        value={unrated ? "Not rated" : rupee(L.pendingFreight)}
-                        label={allSettled ? "All settled — nothing pending" : unrated ? "Freight not rated yet" : "Settlement pending"}
-                        sub={unrated ? `${L.pending} pending · upload Statement of Freight` : `${L.settled || 0}/${L.loads || 0} settled by bank`} />
+                        value={unrated ? `${L.pending} loads` : rupee(L.pendingFreight)}
+                        label={allSettled ? "All settled — nothing pending" : "Settlement pending"}
+                        sub={unrated ? `Upload the Statement of Freight to see ₹` : `${L.settled || 0}/${L.loads || 0} settled by bank`} />
                       <RingStatRN colors={["#2563eb", "#1e3a8a"]} percent={collPct}
                         value={rupee(L.totalReceived)} label="Received in bank" sub={`of ${rupee(L.totalFreight)} freight`} />
                     </View>
@@ -1644,7 +1655,7 @@ function OwnerFleet({ user, onLogout }) {
                 <View style={s.tiles}>
                   <Tile label="Should settle" value={rupee(ledger.summary?.totalFreight)} icon="cash-multiple" tone="indigo" />
                   <Tile label="Received" value={rupee(ledger.summary?.totalReceived)} icon="bank" tone="green" />
-                  <Tile label="Pending" value={rupee(ledger.summary?.pendingFreight)} icon="clock-outline" tone="amber" />
+                  <Tile label="Pending" value={(ledger.summary?.pendingFreight || 0) === 0 && (ledger.summary?.pendingUnrated || 0) > 0 ? `${ledger.summary?.pending} loads` : rupee(ledger.summary?.pendingFreight)} icon="clock-outline" tone="amber" />
                   <Tile label="Shortage cut" value={rupee(ledger.summary?.totalDeduction)} icon="trending-down" tone="rose" />
                 </View>
 
@@ -2656,6 +2667,8 @@ function ReconCard({ summary }) {
   const total = summary?.loads || 0;
   if (!total) return null;
   const settled = summary.settled || 0, pending = summary.pending || 0, ok = pending === 0;
+  // Pending deliveries exist but none are rated yet → ₹ unknown until the Statement of Freight is uploaded.
+  const unrated = !ok && (summary.pendingFreight || 0) === 0 && (summary.pendingUnrated || 0) > 0;
   return (
     <LinearGradient colors={ok ? ["#34d399", "#22d3ee"] : ["#fbbf24", "#fb7185"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
       style={{ borderRadius: 16, padding: 12, flexDirection: "row", alignItems: "center", gap: 10, marginBottom: S.md }}>
@@ -2664,11 +2677,11 @@ function ReconCard({ summary }) {
       </View>
       <View style={{ flex: 1 }}>
         <Text style={{ color: "#fff", fontWeight: "800", fontSize: 15 }}>{ok ? `All ${total} settled` : `${pending} settlement${pending > 1 ? "s" : ""} pending`}</Text>
-        <Text style={{ color: "rgba(255,255,255,0.95)", fontSize: 11, marginTop: 1 }}>{ok ? "Bank settled every delivery." : `${settled}/${total} settled · ${pending} pending`}</Text>
+        <Text style={{ color: "rgba(255,255,255,0.95)", fontSize: 11, marginTop: 1 }}>{ok ? "Bank settled every delivery." : unrated ? `${settled}/${total} settled · upload Statement of Freight to see ₹` : `${settled}/${total} settled · ${pending} pending`}</Text>
       </View>
       <View style={{ alignItems: "flex-end" }}>
         <Text style={{ color: "rgba(255,255,255,0.85)", fontSize: 9, fontWeight: "700" }}>{ok ? "RECEIVED" : "STILL DUE"}</Text>
-        <Text style={{ color: "#fff", fontWeight: "800", fontSize: 19 }}>{rupee(ok ? summary.totalReceived : summary.pendingFreight)}</Text>
+        <Text style={{ color: "#fff", fontWeight: "800", fontSize: unrated ? 15 : 19 }}>{ok ? rupee(summary.totalReceived) : unrated ? `${pending} loads` : rupee(summary.pendingFreight)}</Text>
       </View>
     </LinearGradient>
   );

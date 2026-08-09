@@ -15,7 +15,18 @@ export async function POST(request, { params }) {
   if (req.status !== "pending") return NextResponse.json({ error: "Already decided" }, { status: 400 });
 
   if (action === "approve") {
-    if (req.pumpId) await Pump.updateOne({ _id: req.pumpId }, { $set: { rtkm: req.proposedRtkm } });
+    if (req.pumpId) {
+      // Existing pump → update its master RTKM.
+      await Pump.updateOne({ _id: req.pumpId }, { $set: { rtkm: req.proposedRtkm } });
+    } else {
+      // New pump → add it to the master (under its depot, default Kanpur Nayara).
+      const depot = req.depot || "kanpur-nayara";
+      await Pump.findOneAndUpdate(
+        { depot, cmsCode: req.cmsCode },
+        { $set: { depot, cmsCode: req.cmsCode, roName: req.roName || req.cmsCode, rtkm: req.proposedRtkm, status: "approved" } },
+        { upsert: true }
+      );
+    }
     req.status = "approved";
   } else {
     req.status = "rejected";

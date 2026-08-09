@@ -35,7 +35,11 @@ export function parseFreightStatement(text) {
   // Supply Location is a 4-char code that may start with a LETTER (H305) or be ALL DIGITS (4124),
   // hence [A-Z0-9] for its first char — an [A-Z]-only match silently dropped digit-coded statements,
   // losing their freight rate/amount (they parsed as 0 rows → ₹0 / "—").
-  const concat = /(\d{10})(\d{2}\.\d{2}\.\d{4})(\d{9})(\d{8})([A-Z0-9]\d{3})(\d{5}[A-Z]{2}\d{3})(\d+)([A-Z]{2}\d{1,2}[A-Z]{1,3}\d{3,4})[\s\S]*?(\d+\.\d{3})\s+(\d+\.\d{3})\s+(\d+\.\d{3})\s+([\d,]+)\s+(\d+\.\d{2,6})\s+([\d,]+\.\d{2})/g;
+  // The gap before the value block is "tempered": it may NOT cross into the next row (another
+  // invoice-no + date). So a row's RTKM/amount can only come from its OWN row — if this row's value
+  // block is unreadable, the row is skipped, never filled with the next row's numbers. Finance-safe.
+  const GAP = "(?:(?!\\d{10}\\s*\\d{2}\\.\\d{2}\\.\\d{4})[\\s\\S])*?";
+  const concat = new RegExp(`(\\d{10})(\\d{2}\\.\\d{2}\\.\\d{4})(\\d{9})(\\d{8})([A-Z0-9]\\d{3})(\\d{5}[A-Z]{2}\\d{3})(\\d+)([A-Z]{2}\\d{1,2}[A-Z]{1,3}\\d{3,4})${GAP}(\\d+\\.\\d{3})\\s+(\\d+\\.\\d{3})\\s+(\\d+\\.\\d{3})\\s+([\\d,]+)\\s+(\\d+\\.\\d{2,6})\\s+([\\d,]+\\.\\d{2})`, "g");
   while ((m = concat.exec(flat))) {
     rows.push({
       salesInvNo: m[1], invoiceDate: m[2], deliveryDoc: m[3], shipmentNo: m[4],
@@ -46,7 +50,7 @@ export function parseFreightStatement(text) {
   }
 
   // Strict: same columns but space-separated (older/clean exports).
-  const strict = /(\d{10})\s+(\d{2}\.\d{2}\.\d{4})\s+(\d{9})\s+(\d{8})\s+(\S+)\s+(\S+)\s+(\d{3,4})\s+(\S+)[\s\S]*?(\d{1,3}\.\d{2,3})\s+(\d{1,3}\.\d{2,3})\s+(\d+\.\d{2,3})\s+([\d,]+)\s+(\d+\.\d{2,6})\s+([\d,]+\.\d{2})/g;
+  const strict = new RegExp(`(\\d{10})\\s+(\\d{2}\\.\\d{2}\\.\\d{4})\\s+(\\d{9})\\s+(\\d{8})\\s+(\\S+)\\s+(\\S+)\\s+(\\d{3,4})\\s+(\\S+)${GAP}(\\d{1,3}\\.\\d{2,3})\\s+(\\d{1,3}\\.\\d{2,3})\\s+(\\d+\\.\\d{2,3})\\s+([\\d,]+)\\s+(\\d+\\.\\d{2,6})\\s+([\\d,]+\\.\\d{2})`, "g");
   if (!rows.length) while ((m = strict.exec(flat))) {
     rows.push({
       salesInvNo: m[1], invoiceDate: m[2], deliveryDoc: m[3], shipmentNo: m[4],
@@ -59,7 +63,7 @@ export function parseFreightStatement(text) {
   // Loose fallback: anchor on the 10-digit invoice + the trailing numeric group, capturing
   // shipment (8-digit) and customer code when present. Tolerates different column spacing/order.
   if (!rows.length) {
-    const loose = /(\d{10})\b(?:[^\n]*?\b(\d{8})\b)?(?:[^\n]*?\b(\d{3,}[A-Z]{2}\d{2,})\b)?[\s\S]{0,200}?(\d{1,3}\.\d{2,3})\s+(\d{1,3}\.\d{2,3})\s+(\d+\.\d{2,3})\s+([\d,]+)\s+(\d+\.\d{2,6})\s+([\d,]+\.\d{2})/g;
+    const loose = new RegExp(`(\\d{10})\\b(?:[^\\n]*?\\b(\\d{8})\\b)?(?:[^\\n]*?\\b(\\d{3,}[A-Z]{2}\\d{2,})\\b)?(?:(?!\\d{10}\\s*\\d{2}\\.\\d{2}\\.\\d{4})[\\s\\S]){0,200}?(\\d{1,3}\\.\\d{2,3})\\s+(\\d{1,3}\\.\\d{2,3})\\s+(\\d+\\.\\d{2,3})\\s+([\\d,]+)\\s+(\\d+\\.\\d{2,6})\\s+([\\d,]+\\.\\d{2})`, "g");
     while ((m = loose.exec(flat))) {
       rows.push({
         salesInvNo: m[1], invoiceDate: "", deliveryDoc: "", shipmentNo: m[2] || "",

@@ -59,7 +59,7 @@ async function createLoadFromInvoice(scope, f) {
   // Sync master RTKM from the invoice's own RTKM (auto-fill empty / queue mismatch for approval).
   if (Number(f.rtkm) > 0 && f.pumpCode) {
     await reconcileRtkm({ transportId: scope.transportId, ownerId: scope.ownerId, source: "invoice",
-      rows: [{ cmsCode: f.pumpCode, rtkm: f.rtkm, invoiceNumber: f.invoiceNumber }] });
+      rows: [{ cmsCode: f.pumpCode, rtkm: f.rtkm, roName: f.roName || f.toLocation || "", invoiceNumber: f.invoiceNumber }] });
   }
   return { load, created: !existed, truckReg: reg, truckInFleet: !!truck, driverAssigned: !!driverId };
 }
@@ -235,7 +235,7 @@ export async function importFreightStatement({ scope, parsed, minDate = null }) 
   await recomputeShipmentOil(scope); // club by shipment & set diesel given (max RTKM / avg)
   // Keep master RTKM in sync (auto-fill empty, queue mismatches for admin approval).
   await reconcileRtkm({ transportId: scope.transportId, ownerId: scope.ownerId, source: "freight",
-    rows: parsed.rows.map((r) => ({ cmsCode: r.customerCode, rtkm: r.rtkm, invoiceNumber: r.salesInvNo })) });
+    rows: parsed.rows.map((r) => ({ cmsCode: r.customerCode, rtkm: r.rtkm, roName: (pumpInfo[String(r.customerCode || "").trim()] || {}).roName || "", invoiceNumber: r.salesInvNo })) });
   return { created, updated, shortagesCreated, skipped, createdLoadIds, createdShortageIds };
 }
 
