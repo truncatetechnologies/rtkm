@@ -1,7 +1,7 @@
 "use client";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { ShieldCheck, Fuel, CheckSquare, Users, LogOut, Calculator, Truck } from "@/components/icons";
+import { ShieldCheck, Fuel, CheckSquare, Users, LogOut, Calculator, Truck, Wallet } from "@/components/icons";
 import { Box, Typography } from "@mui/material";
 import { useAdminGate } from "@/lib/useAdminGate";
 
@@ -9,6 +9,7 @@ const NAV = [
   { href: "/admin", label: "Pumps", Icon: Fuel },
   { href: "/admin/approvals", label: "Approvals", Icon: CheckSquare },
   { href: "/admin/transporters", label: "Transporters", Icon: Truck },
+  { href: "/admin/subscriptions", label: "Subscriptions", Icon: Wallet },
   { href: "/admin/owners", label: "Owners", Icon: Users },
 ];
 

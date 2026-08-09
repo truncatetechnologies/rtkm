@@ -6,6 +6,8 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(title, {
       body: data.body || "",
+      icon: "/icon-192.png",
+      badge: "/icon-192.png",
       tag: (data.data && data.data.link) || "rtkm",
       data: data.data || {},
     })

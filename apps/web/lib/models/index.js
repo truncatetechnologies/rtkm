@@ -1,7 +1,8 @@
 // Re-export all models + client mappers. Keeps `@/lib/models` imports working.
 export { Pump, toClient } from "./pump";
 export { User, toUser } from "./user";
-export { Transport, toTransport } from "./transport";
+export { Transport, toTransport, computeSubscription, ensureSubscription } from "./transport";
+export { PlanConfig, toPlanConfig, getPlanConfig } from "./planConfig";
 export { Truck, toTruck } from "./truck";
 export { Load, toLoad } from "./load";
 export { Maintenance, toMaintenance } from "./maintenance";

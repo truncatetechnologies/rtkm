@@ -17,6 +17,7 @@ import { AppContext } from "@/lib/appContext";
 import { api, getActiveTransport, setActiveTransport, getActiveCompany, setActiveCompany, companyLabel } from "@/lib/clientApi";
 import UploadFab from "@/components/UploadFab";
 import NotificationBell from "@/components/NotificationBell";
+import Paywall from "@/components/Paywall";
 import { GlobalLoadingBar } from "@/components/ui";
 
 // Day-to-day operations — shown at the top, always expanded.
@@ -34,9 +35,10 @@ const OPS_NAV = [
   { href: "/app/salaries", label: "Salaries", Icon: Wallet, ownerOnly: true },
   { href: "/app/reports", label: "Reports", Icon: BarChart3 },
 ];
-// Admin (phone+PIN admin) — master-data approvals.
+// Admin (phone+PIN admin) — master-data approvals + subscriptions.
 const ADMIN_NAV = [
   { href: "/app/approvals", label: "RTKM Approvals", Icon: Gauge },
+  { href: "/app/subscriptions", label: "Subscriptions", Icon: Wallet },
 ];
 // Configuration & tools — grouped under a single collapsible "Settings" menu.
 const SETUP_NAV = [
@@ -114,6 +116,15 @@ export default function AppLayout({ children }) {
 
   const isDriver = me.role === "driver";
   const isAdmin = me.role === "admin";
+
+  // Subscription gate: owner/manager whose active transport's trial/subscription has ended (or was
+  // blocked by admin) get a full-screen pay screen instead of the app. Drivers & admins pass through.
+  const activeTransport = transports.find((t) => t.id === activeId) || null;
+  const sub = activeTransport?.subscription;
+  if ((me.role === "owner" || me.role === "manager") && sub && !sub.active) {
+    return <Paywall subscription={sub} transport={activeTransport} onLogout={logout} />;
+  }
+
   const canSee = (n) => !(n.ownerOnly && me.role !== "owner");
   const opsNav = isAdmin ? ADMIN_NAV : OPS_NAV.filter(canSee);
   const setupNav = isAdmin ? [] : SETUP_NAV.filter(canSee);

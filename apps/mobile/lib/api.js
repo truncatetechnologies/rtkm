@@ -193,7 +193,11 @@ export async function registerPush(transportId, token) { return req("/api/push/r
 // ---- Admin (view-only oversight + RTKM approvals) ----
 export async function registerAdminPush(token) { return req("/api/push/register", { method: "POST", body: { platform: "expo", token } }); }
 export async function getAdminTransports() { return (await req("/api/admin/transports")).transports; }
+export async function getAdminTransportsData() { return req("/api/admin/transports"); } // { transports, planConfig }
 export async function getAdminTransport(id, period) { return req(`/api/admin/transports/${id}${period ? `?period=${period}` : ""}`); }
+export async function adminTransportAction(id, action, body = {}) { return req(`/api/admin/transports/${id}`, { method: "POST", body: { action, ...body } }); }
+export async function getPlanConfig() { return (await req("/api/plan-config")).planConfig; }
+export async function updatePlanConfig(body) { return (await req("/api/admin/plan-config", { method: "PUT", body })).planConfig; }
 export async function getRtkmRequests(status = "pending") { return req(`/api/admin/rtkm-requests?status=${status}`); }
 export async function decideRtkmRequest(id, action) { return req(`/api/admin/rtkm-requests/${id}`, { method: "POST", body: { action } }); }
 export async function getAdminNotifications() { return req("/api/admin/notifications"); }

@@ -17,6 +17,7 @@ import {
   getNotifications, markNotificationsRead, checkNotifications, registerPush, getProfitability,
   getFastagReport, uploadFastag, markFastagCharge, getGateIns, syncGateIns, getVehicleAlerts, syncVehicleAlerts,
   registerAdminPush, getAdminTransports, getAdminTransport, getRtkmRequests, decideRtkmRequest, markAdminNotificationsRead,
+  getAdminTransportsData, adminTransportAction, getPlanConfig, updatePlanConfig,
 } from "../../lib/api";
 import { registerForPush } from "../../lib/push";
 import { C, R, S, shadow } from "../../lib/theme";
@@ -327,14 +328,23 @@ function AdminFleet({ user, onLogout }) {
   const [requests, setRequests] = useState([]);
   const [pending, setPending] = useState(0);
   const [transports, setTransports] = useState([]);
+  const [planConfig, setPlanConfig] = useState(null);
   const [openId, setOpenId] = useState(null);
   const [busyId, setBusyId] = useState(null);
 
   const refresh = useCallback(async () => {
     try { const r = await getRtkmRequests("pending"); setRequests(r.requests || []); setPending(r.pending || 0); } catch {}
-    try { setTransports(await getAdminTransports()); } catch {}
+    try { const d = await getAdminTransportsData(); setTransports(d.transports || []); setPlanConfig(d.planConfig || null); } catch {}
     markAdminNotificationsRead().catch(() => {});
   }, []);
+
+  async function subAction(id, action, opts = {}) {
+    if (opts.confirm && !(await new Promise((res) => Alert.alert(opts.confirm.title, opts.confirm.message, [{ text: "Cancel", style: "cancel", onPress: () => res(false) }, { text: opts.confirm.ok || "Confirm", style: opts.confirm.danger ? "destructive" : "default", onPress: () => res(true) }])))) return;
+    setBusyId(`${id}:${action}`);
+    try { await adminTransportAction(id, action, opts.body); await refresh(); }
+    catch (e) { Alert.alert("Error", String(e.message || e)); }
+    finally { setBusyId(null); }
+  }
   useEffect(() => { refresh(); }, [refresh]);
   // Register this device for admin push so approvals arrive even when the app is closed.
   useEffect(() => { registerForPush((token) => registerAdminPush(token)).catch(() => {}); }, []);
@@ -353,9 +363,10 @@ function AdminFleet({ user, onLogout }) {
       <GradientHeader title={`Hi, ${user.name}`} subtitle="Admin" icon="shield-check"
         right={<TouchableOpacity onPress={onLogout}><MaterialCommunityIcons name="logout" size={22} color={C.ink} /></TouchableOpacity>} />
       <ScrollView contentContainerStyle={{ padding: S.lg, paddingBottom: 110 }} showsVerticalScrollIndicator={false}>
-        <View style={{ flexDirection: "row", gap: 8, marginBottom: S.md }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: S.md }}>
           <Chip label={`Approvals${pending ? ` (${pending})` : ""}`} active={tab === "approvals"} onPress={() => setTab("approvals")} icon="check-decagram" />
           <Chip label="Transporters" active={tab === "transporters"} onPress={() => setTab("transporters")} icon="truck" />
+          <Chip label="Subscriptions" active={tab === "subscriptions"} onPress={() => setTab("subscriptions")} icon="cash-multiple" />
         </View>
 
         {tab === "approvals" && (
@@ -397,8 +408,70 @@ function AdminFleet({ user, onLogout }) {
               ))}
           </>
         )}
+
+        {tab === "subscriptions" && (
+          <>
+            <PlanConfigEditor planConfig={planConfig} onSaved={refresh} />
+            {transports.length === 0
+              ? <EmptyState icon="cash-multiple" text="No transporters yet." />
+              : transports.map((t) => {
+                const s = t.subscription || {};
+                const busy = (a) => busyId === `${t.id}:${a}`;
+                const label = s.blocked ? "Blocked" : s.expired ? "Expired" : s.plan === "premium" ? `Premium · ${s.daysLeft}d` : `Trial · ${s.daysLeft}d`;
+                const color = s.blocked || s.expired ? C.red : s.daysLeft <= 3 ? C.amber : C.teal;
+                return (
+                  <Card key={t.id} style={{ marginBottom: S.md }}>
+                    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                      <Text style={{ fontSize: 15, fontWeight: "800", color: C.ink, flex: 1 }} numberOfLines={1}>{t.name}</Text>
+                      <Text style={{ fontSize: 12, fontWeight: "800", color }}>{label}</Text>
+                    </View>
+                    <Text style={{ fontSize: 12.5, color: C.sub, marginTop: 2 }}>{t.ownerName}{t.ownerPhone ? ` · ${t.ownerPhone}` : ""}</Text>
+                    <Text style={{ fontSize: 12, color: C.faint, marginTop: 2 }}>Expires {s.endAt ? new Date(s.endAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—"}</Text>
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
+                      <AppButton title={busy("premium") ? "…" : "Premium"} icon="star" onPress={() => subAction(t.id, "premium", { confirm: { title: `Activate Premium for ${t.name}?`, message: "Confirm payment received. Extends access by the Premium period.", ok: "Activate" } })} style={{ flex: 1 }} />
+                      <AppButton title={busy("starter") ? "…" : "Reset trial"} icon="refresh" variant="light" onPress={() => subAction(t.id, "starter")} style={{ flex: 1 }} />
+                    </View>
+                    <View style={{ marginTop: 8 }}>
+                      {s.blocked
+                        ? <AppButton title={busy("unblock") ? "…" : "Unblock"} icon="lock-open-variant" variant="light" onPress={() => subAction(t.id, "unblock")} />
+                        : <AppButton title={busy("block") ? "…" : "Block"} icon="block-helper" variant="danger" onPress={() => subAction(t.id, "block", { confirm: { title: `Block ${t.name}?`, message: "Owner & managers see the pay screen immediately. Drivers keep working.", ok: "Block", danger: true } })} />}
+                    </View>
+                  </Card>
+                );
+              })}
+          </>
+        )}
       </ScrollView>
     </ScreenBg>
+  );
+}
+
+// Admin editor for global plan settings (premium price / days / trial days / contact phone).
+function PlanConfigEditor({ planConfig, onSaved }) {
+  const [f, setF] = useState(null);
+  const cfg = f || planConfig || { starterDays: 10, premiumDays: 20, premiumPrice: 1000, contactPhone: "8630374591" };
+  const set = (k) => (v) => setF({ ...cfg, [k]: v });
+  const [busy, setBusy] = useState(false);
+  async function save() {
+    setBusy(true);
+    try {
+      await updatePlanConfig({ starterDays: Number(cfg.starterDays), premiumDays: Number(cfg.premiumDays), premiumPrice: Number(cfg.premiumPrice), contactPhone: String(cfg.contactPhone) });
+      Alert.alert("✓", "Plan settings saved."); onSaved?.();
+    } catch (e) { Alert.alert("Error", String(e.message || e)); } finally { setBusy(false); }
+  }
+  return (
+    <Card style={{ marginBottom: S.md }}>
+      <Text style={{ fontSize: 15, fontWeight: "800", color: C.ink, marginBottom: 8 }}>Plan settings</Text>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <View style={{ flex: 1 }}><Text style={s.fieldHint}>Trial days</Text><LInput icon="calendar" keyboardType="numeric" value={String(cfg.starterDays)} onChangeText={set("starterDays")} /></View>
+        <View style={{ flex: 1 }}><Text style={s.fieldHint}>Premium days</Text><LInput icon="calendar-star" keyboardType="numeric" value={String(cfg.premiumDays)} onChangeText={set("premiumDays")} /></View>
+      </View>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <View style={{ flex: 1 }}><Text style={s.fieldHint}>Premium ₹</Text><LInput icon="currency-inr" keyboardType="numeric" value={String(cfg.premiumPrice)} onChangeText={set("premiumPrice")} /></View>
+        <View style={{ flex: 1 }}><Text style={s.fieldHint}>Contact phone</Text><LInput icon="phone" keyboardType="phone-pad" value={String(cfg.contactPhone)} onChangeText={set("contactPhone")} /></View>
+      </View>
+      <AppButton title={busy ? "Saving…" : "Save plan settings"} icon="content-save" onPress={save} loading={busy} />
+    </Card>
   );
 }
 
@@ -536,6 +609,7 @@ function DriverFleet({ user, onLogout }) {
   const [pay, setPay] = useState({ payslips: [], openShortages: [], summary: {} });
   const [readings, setReadings] = useState([]);
   const [modal, setModal] = useState(null);
+  const [tab, setTab] = useState("trips"); // one section at a time instead of a long scroll
   const load = useCallback(async () => {
     try { setLoads(await getMyLoads()); setPay(await getMyPayslips()); } catch {}
     try { setReadings(await getMyMeterReadings()); } catch {}
@@ -566,39 +640,43 @@ function DriverFleet({ user, onLogout }) {
           <AppButton title="Shortage PDF" icon="file-alert" variant="danger" onPress={() => setModal("shortage")} style={{ flex: 1 }} />
         </View>
 
-        <Text style={s.section}>My recent trips</Text>
-        {loads.length === 0 ? <EmptyState icon="truck-outline" text="No trips yet" /> :
-          loads.slice(0, 20).map((l) => (
+        {/* Section menu — tap one, see just that page (no more endless scroll). */}
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: S.lg, marginBottom: S.md }}>
+          <Chip label={`Trips (${loads.length})`} active={tab === "trips"} onPress={() => setTab("trips")} icon="truck" />
+          <Chip label={`Shortages (${pay.openShortages.length})`} active={tab === "shortages"} onPress={() => setTab("shortages")} icon="alert" />
+          <Chip label={`Payslips (${pay.payslips.length})`} active={tab === "payslips"} onPress={() => setTab("payslips")} icon="cash" />
+          <Chip label={`Meters (${readings.length})`} active={tab === "meters"} onPress={() => setTab("meters")} icon="gauge" />
+        </View>
+
+        {tab === "trips" && (loads.length === 0 ? <EmptyState icon="truck-outline" text="No trips yet" /> :
+          loads.map((l) => (
             <ListRow key={l.id} icon="receipt" title={l.invoiceNumber || "—"}
               meta={`${l.fromLocation || "?"} → ${l.toLocation || "?"} · ${l.loadQtyL}L`}
               right={l.shortageL ? `${l.shortageL}L` : ""} rightTone={l.shortageL ? "red" : null} />
-          ))}
+          )))}
 
-        <Text style={s.section}>My shortages</Text>
-        {pay.openShortages.length === 0 ? <EmptyState icon="check-circle-outline" text="No open shortages" /> :
+        {tab === "shortages" && (pay.openShortages.length === 0 ? <EmptyState icon="check-circle-outline" text="No open shortages" /> :
           pay.openShortages.map((x) => (
             <ListRow key={x.id} icon="alert" title={x.invoiceNumber || "—"}
               meta={`${x.shortageL}L · ${x.status}${x.reportedAt ? ` · ${new Date(x.reportedAt).toLocaleDateString("en-IN")}` : ""}`}
               right={rupee(x.shortageValue)} rightTone="red" />
-          ))}
+          )))}
 
-        <Text style={s.section}>My payslips</Text>
-        {pay.payslips.length === 0 ? <EmptyState icon="cash-multiple" text="No payslips yet" /> :
+        {tab === "payslips" && (pay.payslips.length === 0 ? <EmptyState icon="cash-multiple" text="No payslips yet" /> :
           pay.payslips.map((p) => (
             <TouchableOpacity key={p.id} onPress={() => Alert.alert(`Payslip · ${p.period}`, payslipDetail(p))} activeOpacity={0.7}>
               <ListRow icon="cash" title={p.period}
                 meta={`base ${rupee(p.baseSalary)}${p.daysInMonth ? ` (${p.payableDays}/${p.daysInMonth}d${p.leaveDays ? `, ${p.leaveDays} leave` : ""})` : ""} − cuts ${rupee(p.deductions.reduce((a, d) => a + d.amount, 0))} · tap for details`}
                 right={rupee(p.netPay)} rightTone={p.status === "paid" ? "green" : null} />
             </TouchableOpacity>
-          ))}
+          )))}
 
-        <Text style={s.section}>My meter readings</Text>
-        {readings.length === 0 ? <EmptyState icon="gauge-empty" text="No meter readings yet" /> :
+        {tab === "meters" && (readings.length === 0 ? <EmptyState icon="gauge-empty" text="No meter readings yet" /> :
           readings.map((r) => (
             <ListRow key={r.id} icon="gauge" title={`${r.readingKm.toLocaleString("en-IN")} km`}
               meta={`${invoiceById[r.loadId] || "trip"} · ${new Date(r.recordedAt).toLocaleDateString("en-IN")}${r.notes ? ` · ${r.notes}` : ""}`}
               right={r.hasPhoto ? "📷" : ""} />
-          ))}
+          )))}
       </ScrollView>
       {modal === "meter" && <MeterReadingModal loads={loads} onClose={() => setModal(null)} onDone={() => { setModal(null); load(); }} />}
       {(modal === "invoice" || modal === "shortage") && <UploadModal kind={modal} transportId={user.transportId} onClose={() => setModal(null)} onDone={() => { setModal(null); load(); }} />}
@@ -875,6 +953,57 @@ function presetParams(key) {
   return { from: startOfDay(from).toISOString(), to: endOfDay(now).toISOString() };
 }
 
+// Full-screen "pay to continue" gate for an owner/manager whose trial/subscription has ended.
+function MobilePaywall({ transport, onLogout }) {
+  const [cfg, setCfg] = useState(null);
+  useEffect(() => { getPlanConfig().then(setCfg).catch(() => {}); }, []);
+  const sub = transport?.subscription || {};
+  const blocked = sub.blocked;
+  const wasTrial = sub.plan === "starter";
+  const phone = cfg?.contactPhone || "8630374591";
+  const price = cfg?.premiumPrice ?? 1000;
+  const days = cfg?.premiumDays ?? 20;
+  const wa = () => Linking.openURL(`https://wa.me/91${String(phone).replace(/\D/g, "")}?text=${encodeURIComponent(`Hi, I want to activate the Premium plan for my transport "${transport?.name || ""}" on RTKM.`)}`).catch(() => {});
+  const call = () => Linking.openURL(`tel:${phone}`).catch(() => {});
+  return (
+    <ScreenBg>
+      <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: 20 }}>
+        <Card>
+          <View style={{ alignItems: "center" }}>
+            <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: "rgba(245,158,11,0.14)", alignItems: "center", justifyContent: "center", marginBottom: 14 }}>
+              <MaterialCommunityIcons name="lock-alert" size={34} color={C.amber} />
+            </View>
+            <Text style={{ fontSize: 21, fontWeight: "900", color: C.ink, textAlign: "center" }}>
+              {blocked ? "Access paused" : wasTrial ? "Your free trial has ended" : "Subscription expired"}
+            </Text>
+            <Text style={{ marginTop: 8, fontSize: 14, color: C.sub, textAlign: "center", lineHeight: 21 }}>
+              {blocked
+                ? `Access to "${transport?.name || "your transport"}" is paused. Contact us to reactivate.`
+                : `Renew with Premium to keep using RTKM. Your data is safe and waiting.`}
+            </Text>
+          </View>
+          {!blocked && (
+            <View style={{ marginTop: 18, borderRadius: R.md, borderWidth: 1, borderColor: "rgba(79,70,229,0.25)", backgroundColor: "rgba(79,70,229,0.05)", padding: 16, alignItems: "center" }}>
+              <Text style={{ fontSize: 11, fontWeight: "800", color: C.green, letterSpacing: 0.5 }}>PREMIUM PLAN</Text>
+              <Text style={{ fontSize: 26, fontWeight: "900", color: C.ink, marginTop: 2 }}>₹{Number(price).toLocaleString("en-IN")} <Text style={{ fontSize: 14, fontWeight: "700", color: C.sub }}>/ {days} days</Text></Text>
+            </View>
+          )}
+          <View style={{ marginTop: 16, borderRadius: R.md, backgroundColor: "rgba(14,165,164,0.10)", padding: 14, alignItems: "center" }}>
+            <Text style={{ fontSize: 13, color: C.sub }}>To pay & activate, contact us:</Text>
+            <TouchableOpacity onPress={call}><Text style={{ fontSize: 22, fontWeight: "900", color: C.teal, marginTop: 2 }}>📞 {phone}</Text></TouchableOpacity>
+          </View>
+          <View style={{ marginTop: 18, gap: 10 }}>
+            <AppButton title="WhatsApp us to activate" icon="whatsapp" onPress={wa} />
+            <AppButton title="Call now" icon="phone" variant="light" onPress={call} />
+            <AppButton title="Log out" icon="logout" variant="light" onPress={onLogout} />
+          </View>
+          <Text style={{ marginTop: 14, fontSize: 12, color: C.faint, textAlign: "center" }}>Already paid? It activates as soon as we confirm — pull to refresh.</Text>
+        </Card>
+      </ScrollView>
+    </ScreenBg>
+  );
+}
+
 function OwnerFleet({ user, onLogout }) {
   const [transports, setTransports] = useState([]);
   const [tid, setTid] = useState(user.transportId || null);
@@ -916,7 +1045,9 @@ function OwnerFleet({ user, onLogout }) {
   const [gmailReauth, setGmailReauth] = useState(false); // connected but token expired → reconnect
 
   useEffect(() => {
-    if (user.role === "owner") getTransports().then((t) => { setTransports(t); if (!tid && t[0]) setTid(t[0].id); }).catch(() => {});
+    // Load transports for owner AND manager — the manager's single transport carries the subscription
+    // status the pay-screen gate needs (owners also use it for the transport switcher).
+    getTransports().then((t) => { setTransports(t); if (!tid && t[0]) setTid(t[0].id); }).catch(() => {});
   }, []);
   const refresh = useCallback(async () => {
     if (!tid) return;
@@ -1004,6 +1135,11 @@ function OwnerFleet({ user, onLogout }) {
 
   const t = spend?.totals || { total: 0, fuel: 0, trips: 0, trucks: 0, drivers: 0, shortageL: 0, maintenance: 0, oilLiters: 0 };
   const activeTransport = transports.find((x) => x.id === tid) || null;
+  // Subscription gate: owner/manager whose active transport's trial/subscription ended (or was
+  // blocked by admin) get the pay screen instead of the app. Drivers are never gated.
+  if (activeTransport?.subscription && !activeTransport.subscription.active) {
+    return <MobilePaywall transport={activeTransport} onLogout={onLogout} />;
+  }
   const drawerItems = [
     { key: "home", label: "Overview", icon: "view-dashboard", color: "#0D9488" },
     ...MENU.filter((m) => !(m.key === "settings" && user.role !== "owner")).map((m) => ({
@@ -1174,11 +1310,14 @@ function OwnerFleet({ user, onLogout }) {
                   const settledPct = L.loads ? (L.settled / L.loads) * 100 : 0;
                   const collPct = L.totalFreight ? (L.totalReceived / L.totalFreight) * 100 : 0;
                   const allSettled = L.loads > 0 && L.pending === 0;
+                  // Pending deliveries exist but none are rated yet → ₹ unknown until the freight statement is uploaded.
+                  const unrated = !allSettled && (L.pendingFreight || 0) === 0 && (L.pendingUnrated || 0) > 0;
                   return (
                     <View style={{ marginTop: S.lg, gap: 10 }}>
                       <RingStatRN colors={allSettled ? ["#0d9488", "#047857"] : ["#f59e0b", "#b45309"]} percent={settledPct}
-                        value={rupee(L.pendingFreight)} label={allSettled ? "All settled — nothing pending" : "Settlement pending"}
-                        sub={`${L.settled || 0}/${L.loads || 0} settled by bank`} />
+                        value={unrated ? "Not rated" : rupee(L.pendingFreight)}
+                        label={allSettled ? "All settled — nothing pending" : unrated ? "Freight not rated yet" : "Settlement pending"}
+                        sub={unrated ? `${L.pending} pending · upload Statement of Freight` : `${L.settled || 0}/${L.loads || 0} settled by bank`} />
                       <RingStatRN colors={["#2563eb", "#1e3a8a"]} percent={collPct}
                         value={rupee(L.totalReceived)} label="Received in bank" sub={`of ${rupee(L.totalFreight)} freight`} />
                     </View>

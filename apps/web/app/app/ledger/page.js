@@ -128,7 +128,7 @@ export default function Ledger() {
       <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "repeat(2,1fr)", lg: "repeat(6,1fr)" } }}>
         <Tile label="Freight charged" value={s.totalFreight || 0} format="rupee" Icon={IndianRupee} tone="indigo" delay={0} />
         <Tile label="Received in bank" value={s.totalReceived || 0} format="rupee" Icon={Wallet} tone="green" delay={60} />
-        <Tile label="Pending" value={s.pendingFreight || 0} format="rupee" Icon={Clock} tone="amber" delay={120} />
+        <Tile label="Pending" value={(s.pendingFreight || 0) === 0 && (s.pendingUnrated || 0) > 0 ? "Not rated" : (s.pendingFreight || 0)} format="rupee" Icon={Clock} tone="amber" delay={120} />
         <Tile label="Shortage cut (Nayara)" value={s.totalDeduction || 0} format="rupee" Icon={TrendingDown} tone="rose" delay={180} />
         <Tile label="Diesel (planned)" value={`${Math.round(s.totalOil || 0)} L`} Icon={Fuel} tone="blue" delay={240} />
         <Tile label="Diesel (extra)" value={`${Math.round(totalExtra)} L`} Icon={Fuel} tone="rose" delay={300} />
@@ -198,6 +198,9 @@ function ReconciliationCard({ s }) {
   const ok = pending === 0;
   const received = s.totalReceived || 0;
   const pendingFreight = s.pendingFreight || 0;
+  const pendingUnrated = s.pendingUnrated || 0;
+  // Every pending delivery is still un-rated → we genuinely don't know the ₹ yet (freight statement not uploaded).
+  const unknownAmount = !ok && pendingFreight === 0 && pendingUnrated > 0;
 
   return (
     <Box className="animate-pop">
@@ -221,7 +224,9 @@ function ReconciliationCard({ s }) {
           <Typography sx={{ mt: 0.25, fontSize: 12, fontWeight: 500, opacity: 0.95, lineHeight: 1.25 }}>
             {ok
               ? `Bank has settled every delivery.`
-              : `Freight ${total}, bank settled ${settled} · ${settled}/${total} settled · ${pending} pending.`}
+              : unknownAmount
+                ? `${settled}/${total} settled · ${pending} pending — freight not rated yet. Upload the Statement of Freight to value them.`
+                : `Freight ${total}, bank settled ${settled} · ${settled}/${total} settled · ${pending} pending.`}
           </Typography>
         </Box>
 
@@ -229,8 +234,8 @@ function ReconciliationCard({ s }) {
           <Typography sx={{ fontSize: 9.5, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.5, opacity: 0.85, lineHeight: 1 }}>
             {ok ? "Received" : "Still to receive"}
           </Typography>
-          <Typography sx={{ fontSize: { xs: 20, md: 24 }, fontWeight: 800, lineHeight: 1.1 }}>
-            {rupee(ok ? received : pendingFreight)}
+          <Typography sx={{ fontSize: { xs: unknownAmount ? 15 : 20, md: unknownAmount ? 17 : 24 }, fontWeight: 800, lineHeight: 1.1 }}>
+            {ok ? rupee(received) : unknownAmount ? "Not rated yet" : rupee(pendingFreight)}
           </Typography>
         </Box>
       </Box>

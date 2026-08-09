@@ -57,19 +57,24 @@ export async function GET(request) {
 
   const all = await Load.find({ transportId: scope.transportId, ...companyFilter, ...dateFilter });
   const sum = (f) => all.reduce((s, l) => s + (l[f] || 0), 0);
-  const pendingFreight = all.filter((l) => l.settlementStatus !== "settled").reduce((s, l) => s + (l.freightAmount || 0), 0);
+  const unsettled = all.filter((l) => l.settlementStatus !== "settled");
+  const pendingFreight = unsettled.reduce((s, l) => s + (l.freightAmount || 0), 0);
+  // Pending deliveries whose freight isn't known yet (no Statement of Freight rate applied → ₹0).
+  // Without these the "still to receive" would read a misleading ₹0 for real pending work.
+  const pendingUnrated = unsettled.filter((l) => !(l.freightAmount > 0)).length;
   const summary = {
     totalFreight: sum("freightAmount"),
     totalReceived: sum("netReceived"),
     totalTds: sum("tdsAmount"),
     totalDeduction: sum("nayaraShortageDeduction"),
     pendingFreight,
+    pendingUnrated,
     totalOil: sum("oilLiters"), // diesel given to drivers (lead-load only → no double-count per shipment)
     shipments: new Set(all.map((l) => l.shipmentNo || `i:${l._id}`)).size,
     pendingInvoice: all.filter((l) => !l.hasInvoice && !l.invoiceAck).length, // Tax Invoice not uploaded AND not acknowledged
     loads: all.length,
     settled: all.filter((l) => l.settlementStatus === "settled").length,
-    pending: all.filter((l) => l.settlementStatus !== "settled").length,
+    pending: unsettled.length,
   };
 
   // Per-trip FASTag tolls, attributed by date + tanker (no direct load↔toll link exists).

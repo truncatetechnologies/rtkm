@@ -1,8 +1,49 @@
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 import { dbConnect } from "@/lib/mongoose";
-import { Transport, User, Truck, Load, SalaryRecord, MeterReading } from "@/lib/models";
+import { Transport, User, Truck, Load, SalaryRecord, MeterReading, computeSubscription, getPlanConfig } from "@/lib/models";
 import { requireAuth } from "@/lib/auth/session";
+
+// POST /api/admin/transports/:id — admin subscription actions (apply plan, block/allow, extend).
+// body: { action: "starter" | "premium" | "block" | "unblock" | "extend", days? }
+export async function POST(request, { params }) {
+  const me = await requireAuth(request, { roles: ["admin"] });
+  if (!me) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  await dbConnect();
+  const t = await Transport.findById(params.id);
+  if (!t) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  const b = await request.json().catch(() => ({}));
+  const cfg = await getPlanConfig();
+  const now = new Date();
+  const DAY = 86400000;
+  // Renew from the later of now / current expiry so paying early never loses remaining days.
+  const base = t.subEndAt && new Date(t.subEndAt) > now ? new Date(t.subEndAt) : now;
+
+  switch (b.action) {
+    case "starter":
+      t.plan = "starter"; t.subStartAt = now; t.subEndAt = new Date(now.getTime() + (cfg.starterDays || 10) * DAY); t.blocked = false;
+      break;
+    case "premium":
+      t.plan = "premium"; t.subStartAt = now; t.subEndAt = new Date(base.getTime() + (cfg.premiumDays || 20) * DAY); t.blocked = false;
+      break;
+    case "extend": {
+      const days = Math.max(1, Math.min(365, Number(b.days) || 0));
+      t.subEndAt = new Date(base.getTime() + days * DAY); t.blocked = false;
+      break;
+    }
+    case "block":
+      t.blocked = true;
+      break;
+    case "unblock":
+      t.blocked = false;
+      break;
+    default:
+      return NextResponse.json({ error: "Unknown action" }, { status: 400 });
+  }
+  await t.save();
+  return NextResponse.json({ ok: true, subscription: computeSubscription(t, cfg.starterDays) });
+}
 
 // GET /api/admin/transports/:id?period=YYYY-MM — one transporter's detail for a month. View-only (admin):
 //   trucks/tankers, km run per tanker, loads per tanker, salary given per driver.
@@ -91,7 +132,7 @@ export async function GET(request, { params }) {
   };
 
   return NextResponse.json({
-    transport: { id: String(t._id), name: t.name || "—", address: t.address || "", active: t.active !== false, ownerName: owner?.name || "—", ownerPhone: owner?.phone || "" },
+    transport: { id: String(t._id), name: t.name || "—", address: t.address || "", active: t.active !== false, ownerName: owner?.name || "—", ownerPhone: owner?.phone || "", subscription: computeSubscription(t) },
     period, months, tankers: tankerRows, drivers: driverRows, totals,
   });
 }
