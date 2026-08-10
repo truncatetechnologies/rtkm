@@ -4,6 +4,7 @@ import { dbConnect } from "@/lib/mongoose";
 import { Load, Truck, User, Shortage, Settlement, Upload, Transport } from "@/lib/models";
 import { extractText } from "@/lib/pdf/extract";
 import { detectLedgerKind, parseFreightStatement, parsePaymentAdvice } from "@/lib/pdf/ledger";
+import { parseFreightColumnar } from "@/lib/pdf/freightColumnar";
 import { parseInvoice } from "@/lib/pdf/parsers";
 import { lookupRtkm, lookupPumps, reconcileRtkm } from "@/lib/pdf/ingest";
 import { sha256 } from "@/lib/crypto";
@@ -405,7 +406,15 @@ export async function processLedgerPdf({ scope, buffer, filename, force = false,
   }).catch(() => null);
 
   // Freight / delivery statement — if any table rows parse, it's a statement (multi-invoice).
-  const freight = parseFreightStatement(text);
+  const freight = parseFreightStatement(text); // metadata (company/reference/period) + regex rows (fallback)
+  // Prefer the coordinate-based columnar reader — it can't misalign a row's RTKM/amount with a
+  // neighbouring row. Fall back to the regex rows when the PDF has no positioned text / header.
+  if (buffer) {
+    try {
+      const colRows = await parseFreightColumnar(buffer);
+      if (colRows && colRows.length) { freight.rows = colRows; freight.source = "columnar"; }
+    } catch { /* keep regex rows */ }
+  }
   if (freight.rows.length) {
     // Which deliveries in this statement have no source Tax Invoice uploaded yet?
     const invNos = [...new Set(freight.rows.map((r) => r.salesInvNo).filter(Boolean))];
