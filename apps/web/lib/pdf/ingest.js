@@ -48,9 +48,16 @@ export async function lookupPumps(transportId, codes) {
 // (Proper multi-depot keying comes later — see the depot feature.)
 const DEFAULT_DEPOT = "kanpur-nayara";
 
+// Only a FULL single-load trip (≥ 20,000 L) has a reliable RTKM = distance to that one pump. A
+// partial load (5k/10k/15k) is usually one drop of a multi-pump shipment, where the depot varies the
+// RTKM per drop → it won't match the master, so we ignore it for reconciliation (no auto-fill, no
+// approval). Gating on the row's own quantity avoids relying on shipment grouping, which is fragile
+// across multiple PDFs. `qtyL` is passed by the caller (max of loaded/delivered litres).
+const FULL_LOAD_L = 20000;
+
 export async function reconcileRtkm({ transportId, ownerId, source, rows }) {
   try {
-    const clean = (rows || []).filter((r) => r.cmsCode && Number(r.rtkm) > 0);
+    const clean = (rows || []).filter((r) => r.cmsCode && Number(r.rtkm) > 0 && Number(r.qtyL || 0) >= FULL_LOAD_L);
     if (!clean.length) return;
     const codes = [...new Set(clean.map((r) => String(r.cmsCode).trim()))];
     const pumps = await Pump.find({ cmsCode: { $in: codes }, status: { $ne: "rejected" } });
