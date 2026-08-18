@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, Modal, ScrollView, Animated, Easing, Dimensions } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { BlurView } from "expo-blur";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { C, R, S, shadow, shadowSoft } from "../lib/theme";
 import { onApiActivity } from "../lib/api";
@@ -73,13 +72,13 @@ export function ScreenBg({ children, style }) {
   );
 }
 
-// Frosted glass card.
-export function Card({ children, style, strong }) {
+// Solid card. (Dropped the expo-blur glass: BlurView doesn't render reliably on Android,
+// so it looked transparent with a near-invisible border. A solid surface + subtle line reads
+// crisply on every device. `style` is on the outer view so bg/border overrides still win.)
+export function Card({ children, style }) {
   return (
-    <View style={[styles.cardShadow, style]}>
-      <BlurView intensity={32} tint="light" style={styles.cardBlur}>
-        <View style={[styles.cardInner, { backgroundColor: strong ? C.glassStrong : C.glass }]}>{children}</View>
-      </BlurView>
+    <View style={[styles.cardShadow, styles.cardSurface, style]}>
+      <View style={styles.cardInner}>{children}</View>
     </View>
   );
 }
@@ -207,14 +206,10 @@ export function Dropdown({ value, placeholder, icon, options, onChange, title })
   const sel = options.find((o) => o.value === value);
   return (
     <>
-      <TouchableOpacity activeOpacity={0.85} onPress={() => setOpen(true)} style={styles.selectShadow}>
-        <BlurView intensity={26} tint="light" style={styles.selectBlur}>
-          <View style={styles.selectInner}>
-            {icon ? <MaterialCommunityIcons name={icon} size={20} color={C.green} style={{ marginRight: 8 }} /> : null}
-            <Text style={[styles.selectText, !sel && { color: C.faint }]} numberOfLines={1}>{sel ? sel.label : placeholder}</Text>
-            <MaterialCommunityIcons name="chevron-down" size={22} color={C.faint} />
-          </View>
-        </BlurView>
+      <TouchableOpacity activeOpacity={0.85} onPress={() => setOpen(true)} style={[styles.selectShadow, styles.selectInner]}>
+        {icon ? <MaterialCommunityIcons name={icon} size={20} color={C.green} style={{ marginRight: 8 }} /> : null}
+        <Text style={[styles.selectText, !sel && { color: C.faint }]} numberOfLines={1}>{sel ? sel.label : placeholder}</Text>
+        <MaterialCommunityIcons name="chevron-down" size={22} color={C.faint} />
       </TouchableOpacity>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <TouchableOpacity activeOpacity={1} style={styles.ddBg} onPress={() => setOpen(false)}>
@@ -239,13 +234,13 @@ export function Dropdown({ value, placeholder, icon, options, onChange, title })
   );
 }
 
-export { MaterialCommunityIcons, LinearGradient, BlurView };
+export { MaterialCommunityIcons, LinearGradient };
 
 const styles = StyleSheet.create({
   blob: { position: "absolute", width: 230, height: 230, borderRadius: 140, opacity: 0.35 },
   cardShadow: { borderRadius: R.lg, ...shadow },
-  cardBlur: { borderRadius: R.lg, overflow: "hidden", borderWidth: 1, borderColor: C.glassBorder },
-  cardInner: { padding: S.lg },
+  cardSurface: { borderRadius: R.lg, borderWidth: 1, borderColor: C.line, backgroundColor: C.card },
+  cardInner: { padding: 14 },
   btn: { borderRadius: R.md, paddingVertical: 15, paddingHorizontal: S.lg, alignItems: "center", justifyContent: "center" },
   btnRow: { flexDirection: "row", alignItems: "center" },
   btnText: { fontSize: 16, fontWeight: "700" },
@@ -276,8 +271,7 @@ const styles = StyleSheet.create({
   ghTitle: { color: C.ink, fontSize: 18, fontWeight: "800" },
   ghSub: { color: C.sub, fontSize: 12, marginTop: 1 },
   selectShadow: { borderRadius: R.md, ...shadowSoft },
-  selectBlur: { borderRadius: R.md, overflow: "hidden", borderWidth: 1, borderColor: C.glassBorder },
-  selectInner: { flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 14, backgroundColor: C.glass },
+  selectInner: { flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 14, backgroundColor: C.card, borderRadius: R.md, borderWidth: 1, borderColor: C.line },
   selectText: { flex: 1, fontSize: 16, fontWeight: "600", color: C.ink },
   ddBg: { flex: 1, backgroundColor: "rgba(15,23,42,0.5)", justifyContent: "flex-end" },
   ddSheet: { backgroundColor: "#fff", borderTopLeftRadius: R.xl, borderTopRightRadius: R.xl, padding: S.lg, paddingBottom: 28 },

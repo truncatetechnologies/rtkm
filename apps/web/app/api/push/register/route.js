@@ -18,7 +18,7 @@ export async function POST(request) {
     if (!me) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     base = { ownerId: me.userId, transportId: null, userId: me.userId };
   } else {
-    const scope = await resolveScope(request, { roles: ["owner", "manager"], transportId: b.transportId });
+    const scope = await resolveScope(request, { roles: ["owner", "manager", "driver"], transportId: b.transportId });
     if (scope.error) return scope.error;
     base = { ownerId: scope.ownerId, transportId: scope.transportId, userId: scope.identity?.userId || null };
   }

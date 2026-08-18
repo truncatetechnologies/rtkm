@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, Alert, Modal, Image, ActivityIndicator, Animated, Dimensions, Linking, Share } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import * as WebBrowser from "expo-web-browser";
@@ -573,6 +574,7 @@ function AuthScreen({ onAuthed }) {
   }
   return (
     <ScreenBg>
+      <KeyboardAwareScrollView bottomOffset={40} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
       <LinearGradient colors={[C.gradFrom, C.gradTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.authHero}>
         <View style={s.authLogo}><MaterialCommunityIcons name="truck-fast" size={34} color="#fff" /></View>
         <Text style={s.authTitle}>RTKM</Text>
@@ -610,6 +612,7 @@ function AuthScreen({ onAuthed }) {
           ))}
         </View>
       </View>
+      </KeyboardAwareScrollView>
     </ScreenBg>
   );
 }
@@ -626,6 +629,8 @@ function DriverFleet({ user, onLogout }) {
     try { setReadings(await getMyMeterReadings()); } catch {}
   }, []);
   useEffect(() => { load(); }, [load]);
+  // Register this driver's device for push, scoped to their transporter (same as owner/manager).
+  useEffect(() => { if (user.transportId) registerForPush((token) => registerPush(user.transportId, token)).catch(() => {}); }, [user.transportId]);
 
   const lastSlip = pay.payslips[0];
   const summary = pay.summary || {};

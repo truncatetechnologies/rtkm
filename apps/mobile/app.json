@@ -3,7 +3,7 @@
     "name": "RTKM",
     "slug": "rtkm",
     "scheme": "rtkm",
-    "version": "1.0.0",
+    "version": "1.0.13",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -16,12 +16,17 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.truncate.rtkm",
+      "buildNumber": "1",
       "infoPlist": {
-        "LSApplicationQueriesSchemes": ["whatsapp"]
+        "LSApplicationQueriesSchemes": [
+          "whatsapp"
+        ]
       }
     },
     "android": {
       "package": "com.truncate.rtkm",
+      "googleServicesFile": "./google-services.json",
+      "versionCode": 10013,
       "adaptiveIcon": {
         "backgroundColor": "#4F46E5",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -31,8 +36,14 @@
     "web": {
       "favicon": "./assets/favicon.png"
     },
+    "extra": {
+      "eas": {
+        "projectId": "84fb016d-1916-4d7f-b1c7-06af6c834a01"
+      }
+    },
     "plugins": [
       "expo-router",
+      "./plugins/withAdmobKotlinMetadataFix",
       "expo-sqlite",
       "expo-web-browser",
       "expo-notifications",
@@ -47,6 +58,14 @@
         {
           "cameraPermission": "RTKM uses the camera to capture meter-reading photos.",
           "photosPermission": "RTKM needs photo access to attach meter-reading images and pick PDFs."
+        }
+      ],
+      [
+        "react-native-google-mobile-ads",
+        {
+          "androidAppId": "ca-app-pub-8240413669235245~6171476005",
+          "iosAppId": "ca-app-pub-3940256099942544~1458002511",
+          "userTrackingUsageDescription": "This identifier will be used to deliver more relevant ads to you."
         }
       ]
     ]

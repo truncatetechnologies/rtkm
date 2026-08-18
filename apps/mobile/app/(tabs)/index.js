@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, Modal, Alert,
+  KeyboardAvoidingView, Platform,
 } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useRouter } from "expo-router";
 import { DEPOTS, AVERAGES, calcOilFixed } from "@rtkm/shared";
 import { searchPumps, countPumps } from "../../lib/db";
@@ -9,6 +11,7 @@ import { syncFromServer, submitPump } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
 import { C, R, S, shadow, shadowSoft } from "../../lib/theme";
 import { Card, AppButton, Chip, StepLabel, GradientHeader, Dropdown, ScreenBg, LinearGradient, MaterialCommunityIcons, Tile } from "../../components/ui";
+import { AdBanner, showInterstitial } from "../../lib/ads";
 
 const DEPOT_OPTIONS = DEPOTS.map((d) => ({ label: d.name, value: d.slug }));
 
@@ -79,7 +82,7 @@ export default function Calculator() {
         }
       />
 
-      <ScrollView contentContainerStyle={{ padding: S.lg, paddingBottom: 110 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <KeyboardAwareScrollView bottomOffset={130} contentContainerStyle={{ padding: S.lg, paddingBottom: 140 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {/* sync status pill */}
         <View style={[styles.statusPill, offline && { backgroundColor: C.amberLight }]}>
           <MaterialCommunityIcons
@@ -102,7 +105,7 @@ export default function Calculator() {
             onChange={(v) => { setDepot(v); setSelected(null); setResults([]); setQuery(""); }}
           />
 
-          <View style={{ height: S.xl }} />
+          <View style={{ height: S.lg }} />
           <StepLabel n="2">{t("pump")}</StepLabel>
           <View style={styles.searchWrap}>
             <MaterialCommunityIcons name="gas-station" size={20} color={C.faint} />
@@ -139,7 +142,7 @@ export default function Calculator() {
             <Text style={styles.addLink}>{t("addMissing")}</Text>
           </TouchableOpacity>
 
-          <View style={{ height: S.xl }} />
+          <View style={{ height: S.lg }} />
           <StepLabel n="3">{t("mileage")}</StepLabel>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.mileRow}>
             {AVERAGES.map((a) => (
@@ -147,7 +150,7 @@ export default function Calculator() {
             ))}
           </ScrollView>
 
-          <View style={{ height: S.xl }} />
+          <View style={{ height: S.lg }} />
           <StepLabel n="4">{t("dieselPrice")}</StepLabel>
           <View style={styles.searchWrap}>
             <Text style={styles.rupeeSign}>₹</Text>
@@ -179,10 +182,11 @@ export default function Calculator() {
             <DetailRow icon="city" label={t("city")} value={selected.city || "--"} last={!selected.address} />
             {selected.address ? <DetailRow icon="map-marker" label={t("address")} value={selected.address} last /> : null}
             <View style={{ height: S.md }} />
-            <AppButton title={t("details")} icon="map-search" variant="blue" onPress={() => router.push(`/pump/${selected.id}`)} />
+            <AppButton title={t("details")} icon="map-search" variant="blue" onPress={() => { router.push(`/pump/${selected.id}`); showInterstitial(); }} />
           </Card>
         )}
-      </ScrollView>
+        <AdBanner style={{ marginTop: S.lg }} />
+      </KeyboardAwareScrollView>
 
       <SubmitModal visible={showSubmit} depot={depot} t={t} onClose={() => setShowSubmit(false)} />
     </ScreenBg>
@@ -212,21 +216,23 @@ function SubmitModal({ visible, depot, t, onClose }) {
   }
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={styles.modalBg}>
-        <View style={styles.modalCard}>
-          <View style={styles.modalHandle} />
-          <Text style={styles.modalTitle}>{t("addMissing")}</Text>
-          {[["roName", "pump"], ["cmsCode", "roCode"], ["rtkm", "rtkm"], ["address", "address"], ["submittedByName", "name"], ["submittedByPhone", "yourPhone"]].map(([k, lbl]) => (
-            <TextInput key={k} style={styles.mInput} placeholder={t(lbl)} placeholderTextColor={C.faint}
-              keyboardType={k === "rtkm" ? "numeric" : k === "submittedByPhone" ? "phone-pad" : "default"}
-              value={form[k]} onChangeText={set(k)} />
-          ))}
-          <View style={styles.modalBtns}>
-            <TouchableOpacity onPress={onClose} style={styles.cancelBtn}><Text style={{ color: C.sub, fontWeight: "600" }}>{t("cancel")}</Text></TouchableOpacity>
-            <AppButton title={busy ? "…" : t("submit")} onPress={submit} disabled={busy} style={{ flex: 1 }} />
+      <KeyboardAvoidingView style={styles.modalBg} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+        <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, justifyContent: "flex-end" }}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHandle} />
+            <Text style={styles.modalTitle}>{t("addMissing")}</Text>
+            {[["roName", "pump"], ["cmsCode", "roCode"], ["rtkm", "rtkm"], ["address", "address"], ["submittedByName", "name"], ["submittedByPhone", "yourPhone"]].map(([k, lbl]) => (
+              <TextInput key={k} style={styles.mInput} placeholder={t(lbl)} placeholderTextColor={C.faint}
+                keyboardType={k === "rtkm" ? "numeric" : k === "submittedByPhone" ? "phone-pad" : "default"}
+                value={form[k]} onChangeText={set(k)} />
+            ))}
+            <View style={styles.modalBtns}>
+              <TouchableOpacity onPress={onClose} style={styles.cancelBtn}><Text style={{ color: C.sub, fontWeight: "600" }}>{t("cancel")}</Text></TouchableOpacity>
+              <AppButton title={busy ? "…" : t("submit")} onPress={submit} disabled={busy} style={{ flex: 1 }} />
+            </View>
           </View>
-        </View>
-      </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

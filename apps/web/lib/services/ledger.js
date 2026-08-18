@@ -114,25 +114,36 @@ export async function recomputeShipmentOil(scope) {
     // Lead = the farthest pump (max rtkm); ties keep the first.
     let lead = members[0];
     for (const m of members) if ((m.rtkm || 0) > (lead.rtkm || 0)) lead = m;
-    // One tanker per shipment → cost the trip at that tanker's mileage (from the lead load).
-    const avg = avgForLoad(lead);
+    // COST BASIS IS LOCKED at first costing. A shipment costed in a previous run has
+    // shipmentMaxRtkm>0 on its members; its tanker mileage + diesel price were stamped then, so
+    // later changing a truck's mileage or the transport's price/default NEVER rewrites a historical
+    // trip — only not-yet-costed shipments pick up current rates. Composition changes (a pump added
+    // or removed) still re-derive oil, but at the LOCKED mileage/price. (Fixes: editing TT mileage
+    // was retroactively recalculating old ledger records.)
+    const prior = members.find((m) => (m.shipmentMaxRtkm || 0) > 0);
+    const avg = prior && Number(prior.averageKmL) > 0 ? Number(prior.averageKmL) : avgForLoad(lead);
+    const tripPrice = prior && Number(prior.ratePerL) > 0 ? Number(prior.ratePerL) : price;
     const oil = avg > 0 ? Math.ceil(maxRtkm / avg) : 0;
     // Meal allowance is carried once per trip on the lead load. A manual per-trip override (set on
-    // any member) wins; otherwise it follows the transport default.
+    // any member) always wins; otherwise a costed trip keeps its stored meal and only a new trip
+    // takes the current transport default.
     const manual = members.find((m) => m.mealAllowanceManual);
-    const tripMeal = manual ? (manual.mealAllowance || 0) : mealDefault;
+    const priorLead = members.find((m) => m.shipmentLead);
+    const tripMeal = manual ? (manual.mealAllowance || 0)
+      : prior ? (priorLead ? (priorLead.mealAllowance || 0) : mealDefault)
+      : mealDefault;
     for (const m of members) {
       const isLead = String(m._id) === String(lead._id);
       const ol = isLead ? oil : 0;
-      const oilCost = ol * price;
+      const oilCost = ol * tripPrice;
       const meal = isLead ? tripMeal : 0;
       const mealManual = isLead ? !!manual : false;
       // Only write when something actually changed (avoids needless saves on every upload).
       if (m.shipmentMaxRtkm !== maxRtkm || m.shipmentOilLiters !== oil || m.shipmentLead !== isLead ||
-          m.averageKmL !== avg || m.oilLiters !== ol || m.ratePerL !== price || m.oilCost !== oilCost ||
+          m.averageKmL !== avg || m.oilLiters !== ol || m.ratePerL !== tripPrice || m.oilCost !== oilCost ||
           m.mealAllowance !== meal || m.mealAllowanceManual !== mealManual) {
         m.shipmentMaxRtkm = maxRtkm; m.shipmentOilLiters = oil; m.shipmentLead = isLead;
-        m.averageKmL = avg; m.oilLiters = ol; m.ratePerL = price; m.oilCost = oilCost;
+        m.averageKmL = avg; m.oilLiters = ol; m.ratePerL = tripPrice; m.oilCost = oilCost;
         m.mealAllowance = meal; m.mealAllowanceManual = mealManual;
         await m.save();
       }

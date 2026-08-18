@@ -1,13 +1,17 @@
 import { useEffect } from "react";
 import { Tabs } from "expo-router";
-import { StyleSheet } from "react-native";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { BlurView } from "expo-blur";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { C } from "../../lib/theme";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { requestAllPermissions } from "../../lib/permissions";
+import { initAds, primeInterstitial } from "../../lib/ads";
 
 export default function TabsLayout() {
-  useEffect(() => { requestAllPermissions(); }, []); // ask for camera / notifications / location up front
+  const insets = useSafeAreaInsets(); // bottom inset = OS nav-bar / gesture area (edge-to-edge on targetSdk 36)
+  useEffect(() => {
+    requestAllPermissions();            // camera / notifications / location up front
+    initAds().then(primeInterstitial);  // start Google Mobile Ads + preload an interstitial (no-op in Expo Go)
+  }, []);
   return (
     <Tabs
       screenOptions={{
@@ -17,17 +21,19 @@ export default function TabsLayout() {
         tabBarStyle: {
           position: "absolute",
           left: 0, right: 0, bottom: 0,
-          height: 80,
-          paddingTop: 8,
-          paddingBottom: 20,
-          borderTopWidth: 0,
-          backgroundColor: "transparent",
-          elevation: 0,
+          height: 62 + insets.bottom,      // lift the bar above the OS back/home/recents buttons
+          paddingTop: 6,
+          paddingBottom: insets.bottom + 10,
+          borderTopWidth: 1,
+          borderTopColor: C.line,
+          backgroundColor: C.white,
+          elevation: 12,
+          shadowColor: "#312E81",
+          shadowOpacity: 0.06,
+          shadowRadius: 12,
+          shadowOffset: { width: 0, height: -2 },
         },
         tabBarLabelStyle: { fontSize: 12, fontWeight: "600" },
-        tabBarBackground: () => (
-          <BlurView intensity={45} tint="light" style={[StyleSheet.absoluteFill, styles.tabBg]} />
-        ),
       }}
     >
       <Tabs.Screen name="index" options={{ title: "Calculator", tabBarIcon: ({ color, size }) => <MaterialCommunityIcons name="calculator-variant" size={size} color={color} /> }} />
@@ -37,11 +43,3 @@ export default function TabsLayout() {
     </Tabs>
   );
 }
-
-const styles = StyleSheet.create({
-  tabBg: {
-    backgroundColor: "rgba(255,255,255,0.45)",
-    borderTopWidth: 1,
-    borderTopColor: "rgba(255,255,255,0.6)",
-  },
-});
