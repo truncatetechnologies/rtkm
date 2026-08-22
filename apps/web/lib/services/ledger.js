@@ -35,7 +35,10 @@ async function createLoadFromInvoice(scope, f) {
   }
   const driverId = truck?.assignedDriverId || null;
   const rtkm = Number(f.rtkm) || (await lookupRtkm(scope.transportId, f.pumpCode)) || 0;
-  const averageKmL = 4;
+  // Initial mileage = this tanker's own (from the fleet), else the safe default 4.5 — never a bare 4.
+  // Only stamped on INSERT (see $setOnInsert): re-importing the invoice must NOT overwrite a load
+  // whose mileage was already locked at first costing (recomputeShipmentOil is the authority).
+  const averageKmL = Number(truck?.averageKmL) > 0 ? Number(truck.averageKmL) : 4.5;
   const loadQtyL = Number(f.loadQtyL) || 0;
   const date = parseFlexDate(f.invoiceDate);
   const set = {
@@ -46,7 +49,7 @@ async function createLoadFromInvoice(scope, f) {
     vehicleNo: String(f.truckReg || "").toUpperCase(), driverName: f.driverName || "",
     product: f.product || "", shipmentNo: f.shipmentNo || "", lrNumber: f.lrNumber || "",
     supplyLocation: f.supplyLocation || "", notes: f.address || "",
-    loadQtyL, deliveredQtyL: loadQtyL, rtkm, averageKmL, oilLiters: calcOil(rtkm, averageKmL) || 0,
+    loadQtyL, deliveredQtyL: loadQtyL, rtkm,
     hasInvoice: true, // this load now has its source Tax Invoice
   };
   if (truck) set.truckId = truck._id;
@@ -54,7 +57,7 @@ async function createLoadFromInvoice(scope, f) {
   const existed = await Load.findOne({ transportId: scope.transportId, invoiceNumber: f.invoiceNumber }).select("_id");
   const load = await Load.findOneAndUpdate(
     { transportId: scope.transportId, invoiceNumber: f.invoiceNumber },
-    { $set: set, $setOnInsert: { invoiceNumber: f.invoiceNumber } },
+    { $set: set, $setOnInsert: { invoiceNumber: f.invoiceNumber, averageKmL, oilLiters: calcOil(rtkm, averageKmL) || 0 } },
     { upsert: true, new: true }
   );
   // Sync master RTKM from the invoice's own RTKM (auto-fill empty / queue mismatch for approval).

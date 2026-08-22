@@ -44,7 +44,7 @@ const TruckSchema = new mongoose.Schema(
     name: { type: String, default: "" },
     registrationNo: { type: String, default: "" },
     capacity: { type: Number, default: 0 }, // litres (tanker) or tonnes (truck)
-    averageKmL: { type: Number, default: 4 },
+    averageKmL: { type: Number, default: 4.5 },
     assignedDriverId: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     active: { type: Boolean, default: true },
     rc: { type: RcSchema, default: null },
@@ -62,7 +62,7 @@ export function toTruck(doc) {
     name: o.name || "",
     registrationNo: o.registrationNo || "",
     capacity: o.capacity || 0,
-    averageKmL: o.averageKmL || 4,
+    averageKmL: o.averageKmL || 4.5,
     assignedDriverId: o.assignedDriverId ? String(o.assignedDriverId) : null,
     active: o.active !== false,
     rc: o.rc ? toRc(o.rc) : null,

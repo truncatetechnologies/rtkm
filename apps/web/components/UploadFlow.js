@@ -118,7 +118,7 @@ export function InvoiceUploadModal({ transportId, onClose, onDone }) {
   const [uploadId, setUploadId] = useState(null);
   const [dup, setDup] = useState(null);
   const [batch, setBatch] = useState(null);
-  const [f, setF] = useState({ company: "", invoiceNumber: "", invoiceDate: "", roName: "", pumpCode: "", address: "", fromLocation: "", toLocation: "", supplyLocation: "", product: "", loadQtyL: "", truckReg: "", shipmentNo: "", lrNumber: "", rtkm: "", averageKmL: 4, ratePerL: "" });
+  const [f, setF] = useState({ company: "", invoiceNumber: "", invoiceDate: "", roName: "", pumpCode: "", address: "", fromLocation: "", toLocation: "", supplyLocation: "", product: "", loadQtyL: "", truckReg: "", shipmentNo: "", lrNumber: "", rtkm: "", averageKmL: 4.5, ratePerL: "" });
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
   function applyDraft(r) { setUploadId(r.uploadId); setDup(r.duplicate ? r : null); setF((cur) => ({ ...cur, ...r.draft, averageKmL: cur.averageKmL })); setStep("review"); }
@@ -142,7 +142,7 @@ export function InvoiceUploadModal({ transportId, onClose, onDone }) {
       let status = "added";
       try {
         const up = await uploadPdf("/api/uploads/invoice", file, transportId);
-        await api("/api/loads/from-invoice", { method: "POST", body: { transportId, uploadId: up.uploadId, ...up.draft, averageKmL: 4 } });
+        await api("/api/loads/from-invoice", { method: "POST", body: { transportId, uploadId: up.uploadId, ...up.draft, averageKmL: 4.5 } });
         if (up.duplicate) status = "duplicate";
       } catch { status = "failed"; }
       results.push({ name: file.name, status });

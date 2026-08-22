@@ -25,7 +25,7 @@ export async function PUT(request, { params }) {
     "pumpCode", "product", "notes", "status"];
   fields.forEach((k) => { if (b[k] !== undefined) ld[k] = b[k]; });
   if (b.rtkm != null) ld.rtkm = Number(b.rtkm) || 0;
-  if (b.averageKmL != null) ld.averageKmL = Number(b.averageKmL) || 4;
+  if (b.averageKmL != null) ld.averageKmL = Number(b.averageKmL) || 4.5;
   if (b.ratePerL != null) ld.ratePerL = Number(b.ratePerL) || 0;
   if (b.loadQtyL != null) ld.loadQtyL = Number(b.loadQtyL) || 0;
   if (b.deliveredQtyL != null) ld.deliveredQtyL = Number(b.deliveredQtyL) || 0;

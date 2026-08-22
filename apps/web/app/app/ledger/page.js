@@ -47,6 +47,7 @@ function groupByShipment(loads, extra) {
       freight: g.loads.reduce((s, l) => s + (l.freightAmount || 0), 0),
       maxRtkm: g.loads.reduce((m, l) => Math.max(m, l.rtkm || 0), 0),
       oil: g.loads.reduce((m, l) => Math.max(m, l.shipmentOilLiters || 0), 0),
+      avg: g.loads.reduce((m, l) => Math.max(m, l.averageKmL || 0), 0), // tanker mileage used for this trip's oil
       oilCost: g.loads.reduce((s, l) => s + (l.oilCost || 0), 0), // ₹ of diesel given (lead-load only)
       meal: g.loads.reduce((s, l) => s + (l.mealAllowance || 0), 0), // ₹ meal allowance (lead-load only)
       extraL: extraEntries.reduce((s, e) => s + (e.litres || 0), 0),
@@ -270,7 +271,7 @@ function ShipmentGroup({ g, fastag, onAddExtra, onRemoveExtra }) {
           {/* Row 2 — spend calc (diesel + meal + tolls = spend) … freight on the right */}
           <Box sx={{ mt: 0.75, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 0.75, fontSize: 13 }}>
             <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, fontWeight: 600, color: "#2563eb" }}>
-              <Fuel size={15} /> {g.oil} L{g.extraL > 0 ? <Box component="span" sx={{ color: "#e11d48" }}>{` +${g.extraL}`}</Box> : null} · {rupee(g.oilCost + g.extraCost)}
+              <Fuel size={15} /> {g.oil} L{g.extraL > 0 ? <Box component="span" sx={{ color: "#e11d48" }}>{` +${g.extraL}`}</Box> : null}{g.avg > 0 ? <Box component="span" sx={{ color: "text.secondary", fontWeight: 600 }}>{` @ ${g.avg} km/L`}</Box> : null} · {rupee(g.oilCost + g.extraCost)}
             </Box>
             {g.meal > 0 && <><Plus size={11} color="#94a3b8" /><Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, fontWeight: 600, color: "#0ea5e9" }}><Wallet size={14} /> {rupee(g.meal)} meal</Box></>}
             {fastag && fastag.toll > 0 && (

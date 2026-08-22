@@ -939,6 +939,7 @@ function groupByShipment(loads, extra) {
       freight: g.loads.reduce((s, l) => s + (l.freightAmount || 0), 0),
       maxRtkm: g.loads.reduce((m, l) => Math.max(m, l.rtkm || 0), 0),
       oil: g.loads.reduce((m, l) => Math.max(m, l.shipmentOilLiters || 0), 0),
+      avg: g.loads.reduce((m, l) => Math.max(m, l.averageKmL || 0), 0), // tanker mileage used for this trip
       oilCost: g.loads.reduce((s, l) => s + (l.oilCost || 0), 0),
       meal: g.loads.reduce((s, l) => s + (l.mealAllowance || 0), 0),
       extraL: extraEntries.reduce((s, e) => s + (e.litres || 0), 0),
@@ -1475,7 +1476,7 @@ function OwnerFleet({ user, onLogout }) {
                         )}
                         <View style={{ flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 0 }}>
                           <MaterialCommunityIcons name="fuel" size={14} color="#2563eb" />
-                          <Text style={s.shipOil} numberOfLines={1}>{g.oil}{g.extraL > 0 ? `+${g.extraL}` : ""} L · {rupee(g.oilCost + g.extraCost)}</Text>
+                          <Text style={s.shipOil} numberOfLines={1}>{g.oil}{g.extraL > 0 ? `+${g.extraL}` : ""} L{g.avg > 0 ? ` @ ${g.avg} km/L` : ""} · {rupee(g.oilCost + g.extraCost)}</Text>
                         </View>
                       </View>
                       <Text style={s.shipSub}>

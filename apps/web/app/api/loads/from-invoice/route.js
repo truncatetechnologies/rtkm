@@ -36,7 +36,7 @@ export async function POST(request) {
   }
 
   const rtkm = Number(b.rtkm) || 0;
-  const averageKmL = Number(b.averageKmL) || 4;
+  const averageKmL = Number(b.averageKmL) || 4.5;
   const ratePerL = Number(b.ratePerL) || 0;
   const oilLiters = calcOil(rtkm, averageKmL) || 0;
   const loadQtyL = Number(b.loadQtyL) || 0;

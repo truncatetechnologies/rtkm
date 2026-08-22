@@ -23,7 +23,7 @@ export async function PUT(request, { params }) {
   if (b.type) truck.type = b.type === "truck" ? "truck" : "tanker";
   ["name", "registrationNo"].forEach((k) => { if (b[k] != null) truck[k] = String(b[k]).trim(); });
   if (b.capacity != null) truck.capacity = Number(b.capacity) || 0;
-  if (b.averageKmL != null) truck.averageKmL = Number(b.averageKmL) || 4;
+  if (b.averageKmL != null) truck.averageKmL = Number(b.averageKmL) || 4.5;
   if (b.active != null) truck.active = !!b.active;
 
   if (b.assignedDriverId !== undefined) {

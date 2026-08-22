@@ -28,7 +28,7 @@ export async function POST(request) {
     name: String(b.name || "").trim(),
     registrationNo: String(b.registrationNo || "").trim(),
     capacity: Number(b.capacity) || 0,
-    averageKmL: Number(b.averageKmL) || 4,
+    averageKmL: Number(b.averageKmL) || 4.5,
     assignedDriverId: b.assignedDriverId || null,
   });
   // A new tanker's plate may match loads already imported → cost them at this tanker's mileage.
