@@ -93,6 +93,9 @@ export async function createTransport(body) { return (await req("/api/transports
 export async function syncRun(transportId, page, period) {
   return await req("/api/sync/run", { method: "POST", body: { transportId, page, period }, timeout: 300000 });
 }
+export async function getLastSync(transportId) {
+  return await req(`/api/sync/run?transportId=${transportId}`);
+}
 // Replay saved bank advices against current loads (heals settled rows after a freight correction).
 export async function recomputeSettlements(transportId) {
   return await req("/api/settlements/recompute", { method: "POST", body: { transportId }, timeout: 120000 });

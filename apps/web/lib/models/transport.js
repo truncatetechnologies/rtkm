@@ -16,6 +16,9 @@ const TransportSchema = new mongoose.Schema(
     // Meal allowance — a flat amount (₹) the owner gives the driver per TRIP (shipment) for food/team
     // etc., on top of diesel & salary. Default applied per shipment; editable per trip.
     mealAllowancePerTrip: { type: Number, default: 0 },
+    // Timestamp of the last successful manual sync — powers the "Since last sync" option so a sync
+    // only pulls what arrived after the previous one.
+    lastSyncAt: { type: Date, default: null },
 
     // ---- Subscription / access control (managed by the platform admin) ----
     // plan: "starter" (the free 10-day trial) or "premium" (paid, 20 days). subEndAt is the access
@@ -78,6 +81,7 @@ export function toTransport(doc) {
     tankerAvg: o.tankerAvg || 4.5,
     dieselPrice: o.dieselPrice || 0,
     mealAllowancePerTrip: o.mealAllowancePerTrip || 0,
+    lastSyncAt: o.lastSyncAt || null,
     createdAt: o.createdAt,
     subscription: computeSubscription(o),
   };

@@ -6,7 +6,7 @@ import * as ImagePicker from "expo-image-picker";
 import * as WebBrowser from "expo-web-browser";
 import { getUser, setToken, setUser, getServerUrl, getToken } from "../../lib/config";
 import {
-  login, ownerRegister, getTransports, createTransport, updateTransport, wipeTransport, syncRun, getMembers, createMember, updateMember, getTrucks, createTruck, updateTruck, syncTruckVahan, getTTStatus,
+  login, ownerRegister, getTransports, createTransport, updateTransport, wipeTransport, syncRun, getLastSync, getMembers, createMember, updateMember, getTrucks, createTruck, updateTruck, syncTruckVahan, getTTStatus,
   getLoads, getShortages, syncDeliveries, getSpend, getMyLoads, getMyPayslips,
   uploadInvoice, uploadShortage, confirmInvoice, confirmShortage, setMealAllowance,
   getMaintenance, createMaintenance, getSalaries, generateSalary, paySalary, discardSalary,
@@ -29,19 +29,27 @@ const rupee = (n) => "₹" + Math.round(n || 0).toLocaleString("en-IN");
 // "I logged in and my data isn't here" — pull straight from Gmail for a short period.
 // Deliberately just three obvious choices, shown on every data screen.
 const SYNC_PERIODS = [["today", "Today"], ["week", "This week"], ["month", "This month"]];
+const fmtSync = (d) =>
+  d ? new Date(d).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true }) : null;
 
 // A single compact button on the right so it costs almost no screen space; tapping it opens a
 // sheet that asks how far back to look, then syncs.
 function SyncBar({ transportId, page, onDone, label = "Sync" }) {
   const [open, setOpen] = useState(false);
-  const [period, setPeriod] = useState("week");
+  const [period, setPeriod] = useState("last"); // default to incremental — only pull what's new
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null); // { ok, text }
+  const [lastSyncAt, setLastSyncAt] = useState(null);
+
+  useEffect(() => {
+    if (open && transportId) getLastSync(transportId).then((r) => setLastSyncAt(r?.lastSyncAt || null)).catch(() => {});
+  }, [open, transportId]);
 
   async function run() {
     setBusy(true); setResult(null);
     try {
       const r = await syncRun(transportId, page, period);
+      if (r?.lastSyncAt) setLastSyncAt(r.lastSyncAt);
       setResult({ ok: true, text: r?.message || "Synced." });
       await onDone?.();
     } catch (e) { setResult({ ok: false, text: String(e.message || e) }); }
@@ -49,6 +57,7 @@ function SyncBar({ transportId, page, onDone, label = "Sync" }) {
   }
   function close() { setOpen(false); setResult(null); }
   if (!transportId) return null;
+  const lastTxt = fmtSync(lastSyncAt);
 
   return (
     <>
@@ -65,6 +74,13 @@ function SyncBar({ transportId, page, onDone, label = "Sync" }) {
           <Text style={{ fontSize: 13.5, color: C.sub, marginBottom: 12 }}>
             Missing something? Pull it straight from your inbox. Choose how far back to look.
           </Text>
+          <TouchableOpacity onPress={() => setPeriod("last")} disabled={busy} activeOpacity={0.8}
+            style={{ paddingVertical: 11, borderRadius: 10, marginBottom: 10, alignItems: "center", backgroundColor: period === "last" ? "#4F46E5" : "rgba(79,70,229,0.08)" }}>
+            <Text style={{ fontSize: 13, fontWeight: "700", color: period === "last" ? "#fff" : C.sub }}>Since last sync</Text>
+            <Text style={{ fontSize: 11, fontWeight: "600", marginTop: 2, color: period === "last" ? "rgba(255,255,255,0.85)" : C.faint }}>
+              {lastTxt || "first sync — pulls last 7 days"}
+            </Text>
+          </TouchableOpacity>
           <View style={{ flexDirection: "row", gap: 8, marginBottom: 12 }}>
             {SYNC_PERIODS.map(([k, lbl]) => {
               const active = period === k;
@@ -2790,7 +2806,7 @@ const s = StyleSheet.create({
   rowMeta: { color: C.sub, fontSize: 12, marginTop: 1 },
   rowRight: { fontWeight: "800", fontSize: 14 },
   // shipment grouping
-  shipCard: { backgroundColor: "rgba(79,70,229,0.05)", borderRadius: R.md, padding: 10, marginBottom: 10, borderWidth: 1, borderColor: "rgba(79,70,229,0.12)" },
+  shipCard: { backgroundColor: "rgba(79,70,229,0.05)", borderRadius: R.md, padding: 10, marginBottom: 16, borderWidth: 1, borderColor: "rgba(79,70,229,0.12)" },
   shipHead: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6 },
   shipTitle: { fontWeight: "800", color: "#4338ca", fontSize: 13 },
   shipMeta: { color: C.sub, fontSize: 12 },

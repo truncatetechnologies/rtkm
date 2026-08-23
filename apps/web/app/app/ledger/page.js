@@ -175,8 +175,8 @@ export default function Ledger() {
       </Box>
 
       <Table head={["Invoice date", "Invoice", "Pump", "Vehicle / Driver", "Sale (L)", "Deliv (L)", "Short (L)", "RTKM", "Rate", "Freight ₹", "Net recd", "Settled date", "Status"]}>
-        {groups.map((g) => (
-          <ShipmentGroup key={g.shipmentNo || g.loads[0].id} g={g}
+        {groups.map((g, i) => (
+          <ShipmentGroup key={g.shipmentNo || g.loads[0].id} g={g} first={i === 0}
             fastag={(data.fastagByShipment || {})[g.shipmentNo || `solo:${g.loads[0].id}`]}
             onAddExtra={() => setExtraFor(g)} onRemoveExtra={removeExtra} />
         ))}
@@ -244,14 +244,20 @@ function ReconciliationCard({ s }) {
   );
 }
 
-function ShipmentGroup({ g, fastag, onAddExtra, onRemoveExtra }) {
+function ShipmentGroup({ g, first, fastag, onAddExtra, onRemoveExtra }) {
   const multi = g.pumps > 1;
   const [tollsOpen, setTollsOpen] = useState(false);
   const fmtD = (x) => (x ? new Date(x).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "2-digit", timeZone: "UTC" }) : "—");
   return (
     <>
+      {/* Blank gap between shipments so each trip reads as its own block. */}
+      {!first && (
+        <Tr sx={{ "&:hover": { bgcolor: "transparent" } }}>
+          <Td colSpan={13} sx={{ border: 0, p: 0, bgcolor: "transparent" }}><Box sx={{ height: 18 }} /></Td>
+        </Tr>
+      )}
       <Tr sx={{ "&:hover": { bgcolor: "transparent" } }}>
-        <Td colSpan={13} sx={{ bgcolor: "rgba(79,70,229,0.06)", borderTop: "2px solid rgba(79,70,229,0.18)", py: 1 }}>
+        <Td colSpan={13} sx={{ bgcolor: "rgba(79,70,229,0.06)", borderTop: "3px solid rgba(79,70,229,0.28)", py: 1.25 }}>
           {/* Row 1 — trip identity */}
           <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1.25, fontSize: 13 }}>
             <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, fontWeight: 700, color: "#4338ca" }}>
