@@ -5,7 +5,8 @@ import { requireAuth } from "@/lib/auth/session";
 
 // POST /api/admin/rtkm-requests/:id { action: "approve" | "reject" }
 // Approve → write proposedRtkm into the master Pump. Reject → just close the request.
-export async function POST(request, { params }) {
+export async function POST(request, ctx) {
+  const params = await ctx.params;
   const me = await requireAuth(request, { roles: ["admin"] });
   if (!me) return NextResponse.json({ error: "Admin only" }, { status: 403 });
   await dbConnect();

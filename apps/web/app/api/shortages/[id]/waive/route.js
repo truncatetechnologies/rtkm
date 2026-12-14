@@ -5,7 +5,8 @@ import { requireAuth, canAccessTransport } from "@/lib/auth/session";
 import { unauth } from "@/lib/api/scope";
 
 // POST /api/shortages/:id/waive (owner) — cancel a shortage so it won't deduct salary
-export async function POST(request, { params }) {
+export async function POST(request, ctx) {
+  const params = await ctx.params;
   const me = await requireAuth(request, { roles: ["owner"] });
   if (!me) return unauth();
   await dbConnect();

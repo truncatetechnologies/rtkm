@@ -7,7 +7,8 @@ import { readMeterPhoto } from "@/lib/services/meterReading";
 
 // GET /api/meter-readings/[id]/photo — serve the meter photo to the driver who filed it
 // or to an owner/manager who can access its transport.
-export async function GET(request, { params }) {
+export async function GET(request, ctx) {
+  const params = await ctx.params;
   const me = await requireAuth(request, { roles: ["owner", "manager", "driver"] });
   if (!me) return unauth();
   await dbConnect();

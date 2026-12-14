@@ -5,7 +5,8 @@ import { requireAuth, canAccessTransport } from "@/lib/auth/session";
 import { unauth } from "@/lib/api/scope";
 
 // DELETE /api/leaves/:id — remove a leave entry (owner/manager). Regenerate the payslip to apply.
-export async function DELETE(request, { params }) {
+export async function DELETE(request, ctx) {
+  const params = await ctx.params;
   const me = await requireAuth(request, { roles: ["owner", "manager"] });
   if (!me) return unauth();
   await dbConnect();

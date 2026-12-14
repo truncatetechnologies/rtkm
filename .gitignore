@@ -1,5 +1,8 @@
 node_modules/
 .next/
+# AWS Amplify adapter build output / OpenNext scratch
+.amplify/
+.open-next/
 .expo/
 dist/
 *.log
@@ -7,6 +10,15 @@ dist/
 .DS_Store
 apps/mobile/android/
 apps/mobile/ios/
+
+# Secrets & build binaries — never commit (GitHub also rejects files > 100 MB)
+*firebase-adminsdk*.json
+*.keystore
+*.keystore.old
+*.jks
+*.apk
+*.aab
+apps/mobile/credentials.json
 
 # uploaded PDFs (dev)
 apps/web/uploads/

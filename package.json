@@ -8,6 +8,8 @@
     "apps/web"
   ],
   "scripts": {
+    "build": "npm run build -w apps/web",
+    "build:amplify": "cd apps/web && npx @aws-amplifygen3/adapter-nextjs build",
     "dev:web": "npm run dev -w apps/web",
     "seed": "npm run seed -w apps/web",
     "mobile": "npm --prefix apps/mobile start"

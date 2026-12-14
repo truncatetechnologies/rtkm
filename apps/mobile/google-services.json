@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "377741553345",
+    "project_id": "rtkm-44911",
+    "storage_bucket": "rtkm-44911.appspot.com"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:377741553345:android:0439f05ab4fa2ea313ae40",
+        "android_client_info": {
+          "package_name": "com.truncate.rtkm"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "377741553345-sks6ft1t2hqlmgah6t70chpl1qm4vhmv.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyANVckTfRCc_QB7lkq3rSmTajAtsUcVoOo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "377741553345-sks6ft1t2hqlmgah6t70chpl1qm4vhmv.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

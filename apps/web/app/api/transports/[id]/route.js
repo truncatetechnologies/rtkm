@@ -5,7 +5,8 @@ import { requireAuth } from "@/lib/auth/session";
 import { unauth } from "@/lib/api/scope";
 import { recomputeShipmentOil } from "@/lib/services/ledger";
 
-export async function PUT(request, { params }) {
+export async function PUT(request, ctx) {
+  const params = await ctx.params;
   const me = await requireAuth(request, { roles: ["owner"] });
   if (!me) return unauth();
   await dbConnect();
@@ -24,7 +25,8 @@ export async function PUT(request, { params }) {
   return NextResponse.json({ transport: toTransport(tr) });
 }
 
-export async function DELETE(request, { params }) {
+export async function DELETE(request, ctx) {
+  const params = await ctx.params;
   const me = await requireAuth(request, { roles: ["owner"] });
   if (!me) return unauth();
   await dbConnect();

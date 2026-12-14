@@ -14,7 +14,8 @@ import { unauth } from "@/lib/api/scope";
 // meter readings, notifications, RTKM requests). Master pumps and the owner account are never
 // touched, and it's strictly scoped to a transport the caller owns — other owners are unaffected.
 // includeFleet:true also removes this transport's trucks + driver/manager logins.
-export async function POST(request, { params }) {
+export async function POST(request, ctx) {
+  const params = await ctx.params;
   const me = await requireAuth(request, { roles: ["owner"] });
   if (!me) return unauth();
   await dbConnect();

@@ -20,17 +20,18 @@
     "dayjs": "^1.11.21",
     "google-auth-library": "^9.14.1",
     "mongoose": "^8.7.0",
-    "next": "^14.2.35",
-    "next-auth": "^4.24.8",
+    "next": "^15.5.29",
+    "next-auth": "^4.24.15",
     "pdf-parse": "^1.1.4",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "recharts": "^3.8.1",
     "swr": "^2.4.1",
     "web-push": "^3.6.7",
     "zod": "^3.23.8"
   },
   "devDependencies": {
+    "@aws-amplifygen3/adapter-nextjs": "^1.1.0",
     "dotenv": "^16.4.5"
   }
 }

@@ -6,7 +6,8 @@ import { unauth } from "@/lib/api/scope";
 import { discardPayslip } from "@/lib/services/salary";
 
 // DELETE /api/salary/:id — discard a draft payslip (owner). Releases its shortage deductions.
-export async function DELETE(request, { params }) {
+export async function DELETE(request, ctx) {
+  const params = await ctx.params;
   const me = await requireAuth(request, { roles: ["owner"] });
   if (!me) return unauth();
   await dbConnect();

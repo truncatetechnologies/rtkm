@@ -29,7 +29,7 @@ export async function requireAuth(request, { roles } = {}) {
   let token = null;
   const authz = request.headers.get("authorization") || "";
   if (authz.startsWith("Bearer ")) token = authz.slice(7);
-  if (!token) token = cookies().get(OWNER_COOKIE)?.value || null;
+  if (!token) token = (await cookies()).get(OWNER_COOKIE)?.value || null;
   if (!token) return null;
 
   const payload = verifyMobileToken(token);

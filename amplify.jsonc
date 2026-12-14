@@ -1,0 +1,15 @@
+// AWS Amplify build config (read from the repo root).
+//
+// This repo is an npm-workspaces monorepo: one package-lock.json at the root, the Next.js
+// app in apps/web, shared code in packages/shared. So we install from the root, then run the
+// Amplify Next.js adapter inside apps/web; it runs `next build` (standalone) and writes the
+// deployable bundle to apps/web/.amplify. The Expo app (apps/mobile) is not a workspace and
+// is not built here.
+{
+  "name": "rtkm",
+  "deploy": {
+    "install": "npm ci",
+    "build": "npm run build:amplify",
+    "output_directory": "apps/web/.amplify"
+  }
+}

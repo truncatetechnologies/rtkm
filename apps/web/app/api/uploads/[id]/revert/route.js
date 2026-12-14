@@ -6,7 +6,8 @@ import { unauth } from "@/lib/api/scope";
 import { revertUpload } from "@/lib/services/ledger";
 
 // POST /api/uploads/:id/revert — undo what this upload did (owner/manager).
-export async function POST(request, { params }) {
+export async function POST(request, ctx) {
+  const params = await ctx.params;
   const me = await requireAuth(request, { roles: ["owner", "manager"] });
   if (!me) return unauth();
   await dbConnect();

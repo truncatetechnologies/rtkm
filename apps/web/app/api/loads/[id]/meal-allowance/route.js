@@ -9,7 +9,8 @@ import { recomputeShipmentOil } from "@/lib/services/ledger";
 // Override the meal allowance for this load's TRIP (shipment). Pins a manual value on the load;
 // recompute then carries it on the trip's lead load (0 on other drops). Pass amount<0 to clear
 // the override (back to the transport default).
-export async function POST(request, { params }) {
+export async function POST(request, ctx) {
+  const params = await ctx.params;
   const me = await requireAuth(request, { roles: ["owner", "manager"] });
   if (!me) return unauth();
   await dbConnect();

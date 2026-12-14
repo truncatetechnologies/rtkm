@@ -4,7 +4,8 @@ import { Pump, toClient } from "@/lib/models";
 import { requireAuth } from "@/lib/auth/session";
 
 // POST /api/admin/submissions/:id  { action: "approve" | "reject", reason? }
-export async function POST(request, { params }) {
+export async function POST(request, ctx) {
+  const params = await ctx.params;
   const me = await requireAuth(request, { roles: ["admin"] });
   if (!me) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   await dbConnect();

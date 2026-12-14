@@ -12,7 +12,8 @@ async function loadTruck(id, me) {
   return ok ? truck : null;
 }
 
-export async function PUT(request, { params }) {
+export async function PUT(request, ctx) {
+  const params = await ctx.params;
   const me = await requireAuth(request, { roles: ["owner", "manager"] });
   if (!me) return unauth();
   await dbConnect();
@@ -39,7 +40,8 @@ export async function PUT(request, { params }) {
   return NextResponse.json({ truck: toTruck(truck) });
 }
 
-export async function DELETE(request, { params }) {
+export async function DELETE(request, ctx) {
+  const params = await ctx.params;
   const me = await requireAuth(request, { roles: ["owner", "manager"] });
   if (!me) return unauth();
   await dbConnect();

@@ -6,7 +6,8 @@ import { requireAuth } from "@/lib/auth/session";
 
 // POST /api/admin/transports/:id — admin subscription actions (apply plan, block/allow, extend).
 // body: { action: "starter" | "premium" | "block" | "unblock" | "extend", days? }
-export async function POST(request, { params }) {
+export async function POST(request, ctx) {
+  const params = await ctx.params;
   const me = await requireAuth(request, { roles: ["admin"] });
   if (!me) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   await dbConnect();
@@ -47,7 +48,8 @@ export async function POST(request, { params }) {
 
 // GET /api/admin/transports/:id?period=YYYY-MM — one transporter's detail for a month. View-only (admin):
 //   trucks/tankers, km run per tanker, loads per tanker, salary given per driver.
-export async function GET(request, { params }) {
+export async function GET(request, ctx) {
+  const params = await ctx.params;
   const me = await requireAuth(request, { roles: ["admin"] });
   if (!me) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   await dbConnect();

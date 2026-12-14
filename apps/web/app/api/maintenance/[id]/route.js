@@ -10,7 +10,8 @@ async function loadItem(id, me) {
   return (await canAccessTransport(me, m.transportId)) ? m : null;
 }
 
-export async function PUT(request, { params }) {
+export async function PUT(request, ctx) {
+  const params = await ctx.params;
   const me = await requireAuth(request, { roles: ["owner", "manager"] });
   if (!me) return unauth();
   await dbConnect();
@@ -26,7 +27,8 @@ export async function PUT(request, { params }) {
   return NextResponse.json({ maintenance: toMaintenance(m) });
 }
 
-export async function DELETE(request, { params }) {
+export async function DELETE(request, ctx) {
+  const params = await ctx.params;
   const me = await requireAuth(request, { roles: ["owner", "manager"] });
   if (!me) return unauth();
   await dbConnect();

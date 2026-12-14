@@ -5,7 +5,8 @@ import { requireAuth, canAccessTransport } from "@/lib/auth/session";
 import { unauth } from "@/lib/api/scope";
 
 // POST /api/salary/:id/pay (owner) — mark a payslip paid
-export async function POST(request, { params }) {
+export async function POST(request, ctx) {
+  const params = await ctx.params;
   const me = await requireAuth(request, { roles: ["owner"] });
   if (!me) return unauth();
   await dbConnect();

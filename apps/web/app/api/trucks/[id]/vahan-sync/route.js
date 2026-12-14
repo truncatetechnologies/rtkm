@@ -8,7 +8,8 @@ import { syncTruckVahan } from "@/lib/services/vahanSync";
 export const dynamic = "force-dynamic";
 
 // POST /api/trucks/:id/vahan-sync — pull the vehicle's record from VAHAN/Parivahan.
-export async function POST(request, { params }) {
+export async function POST(request, ctx) {
+  const params = await ctx.params;
   const me = await requireAuth(request, { roles: ["owner", "manager"] });
   if (!me) return unauth();
   await dbConnect();
