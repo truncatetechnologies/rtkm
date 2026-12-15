@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { dbConnect } from "@/lib/mongoose";
 import { GmailConnection } from "@/lib/models";
 import { verifyMobileToken } from "@/lib/mobileAuth";
-import { exchangeCode, getUserEmail } from "@/lib/google/gmail";
+import { appBaseUrl, exchangeCode, getUserEmail } from "@/lib/google/gmail";
 import { encryptSecret } from "@/lib/crypto";
 import { DEFAULT_SENDERS } from "@/lib/services/gmailImport";
 
@@ -22,7 +22,7 @@ function mobilePage(ok, msg) {
 // GET /api/integrations/gmail/callback — Google redirects here after consent.
 export async function GET(request) {
   const { searchParams, origin } = new URL(request.url);
-  const base = process.env.NEXTAUTH_URL || origin;
+  const base = appBaseUrl(origin);
   const code = searchParams.get("code");
   const state = searchParams.get("state");
   const payload = state ? verifyMobileToken(state) : null;

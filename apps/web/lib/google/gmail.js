@@ -5,9 +5,14 @@ const SCOPES = [
   "https://www.googleapis.com/auth/userinfo.email",
 ];
 
+// Public base URL of the web app, without a trailing slash, so "https://x.app/" can't
+// produce "https://x.app//api/..." (Google rejects that as a redirect_uri_mismatch).
+export function appBaseUrl(fallback = "http://localhost:3000") {
+  return (process.env.NEXTAUTH_URL || fallback).trim().replace(/\/+$/, "");
+}
+
 export function gmailRedirectUri() {
-  return process.env.GMAIL_REDIRECT_URI ||
-    `${process.env.NEXTAUTH_URL || "http://localhost:3000"}/api/integrations/gmail/callback`;
+  return process.env.GMAIL_REDIRECT_URI?.trim() || `${appBaseUrl()}/api/integrations/gmail/callback`;
 }
 
 export function oauthClient() {
